@@ -37,18 +37,27 @@ if "@db:" in _db:  # host-side: docker-hostname → localhost
     os.environ["DB_URL"] = _db.replace("@db:", "@127.0.0.1:")
 
 from sqlalchemy import text  # noqa: E402
+from api.billing.plans import CHANNEL_ACCESS_TIERS  # noqa: E402
 from api.database import SessionLocal  # noqa: E402  (импорт ПОСЛЕ DB_URL override)
 
 BOT_TOKEN = os.environ.get("PAY_BOT_TOKEN", "")
 API_ROOT = os.environ.get("TELEGRAM_API_ROOT", "https://api.telegram.org")
 API_BASE = f"{API_ROOT}/bot{BOT_TOKEN}"
 ADMIN_IDS = {int(x) for x in re.findall(r"-?\d+", os.environ.get("PAY_BOT_ADMIN_IDS", ""))}
+# Закрытый канал (этап 6): бот в нём админ с правами приглашать и блокировать.
+CHANNEL_ID = int(os.environ.get("PAY_CHANNEL_ID") or 0)
+INVITE_CACHE = os.path.join(_ROOT, "data", "scan_state", "pay_channel_invite.txt")
 
 SITE = "https://framedata.ru"
 CLAIM_TTL = timedelta(hours=24)
 PAID_SCAN_EVERY_S = 60
+CHANNEL_SYNC_EVERY_S = 3600
+# После окончания подписки ждём сутки, прежде чем убрать из канала: продление
+# по карте или СБП может прийти с задержкой.
+CHANNEL_GRACE = "1 day"
+LINK_PREFIX = "link_"  # /start link_<token> с сайта (api/routers/tg_pay.py)
 
-TIER_NAMES = {"basic": "Basic", "pro": "Pro", "premium": "Premium"}
+TIER_NAMES = {"channel": "Канал", "basic": "Basic", "pro": "Pro", "premium": "Premium"}
 PERIOD_NAMES = {"monthly": "месяц", "yearly": "год"}
 
 # Кампания из /start: Telegram пускает только [A-Za-z0-9_-]{1,64}.
@@ -78,6 +87,18 @@ def clean_start_param(arg: str | None) -> str | None:
     return arg if _PARAM_RE.match(arg) else None
 
 
+def link_token(param: str | None) -> str | None:
+    """Токен привязки с сайта из /start link_<token>, иначе None."""
+    if not param or not param.startswith(LINK_PREFIX):
+        return None
+    tok = param[len(LINK_PREFIX):]
+    return tok if 16 <= len(tok) <= 59 else None
+
+
+def channel_button(invite_url: str | None) -> list:
+    return [[{"text": "🔐 Войти в закрытый канал", "url": invite_url}]] if invite_url else []
+
+
 def pricing_url(token: str, campaign: str | None) -> str:
     q = f"src=tg_bot&tgc={token}"
     if campaign:
@@ -91,6 +112,10 @@ def fmt_date(dt: datetime | None) -> str:
 
 def paid_text(tier: str, period: str, expires_at, first: bool) -> str:
     name = TIER_NAMES.get(tier, tier)
+    if first and tier == "channel":
+        return (f"✅ Доступ открыт: {name}, до {fmt_date(expires_at)}.\n\n"
+                "Вход в закрытый канал по кнопке ниже. Если что-то не так, "
+                "просто ответьте сюда.")
     if first:
         return (f"✅ Доступ открыт: {name}, до {fmt_date(expires_at)}.\n\n"
                 f"Всё уже работает на {SITE.replace('https://', '')}. "
@@ -193,6 +218,58 @@ def _lead(db, chat_id: int) -> dict | None:
     return dict(row) if row else None
 
 
+# Право на закрытый канал: активная подписка channel/basic/pro или админ сайта.
+# :grace > 0 — для удаления из канала (продление может прийти с задержкой).
+_ACCESS_SQL = """
+    (u.role = 'admin' OR EXISTS (
+        SELECT 1 FROM subscriptions s
+        WHERE s.user_id = u.id AND s.tier = ANY(:tiers)
+          AND (s.status = 'active' OR (:grace AND s.status = 'expired'))
+          AND s.expires_at > now() - CASE WHEN :grace THEN interval '{grace}'
+                                          ELSE interval '0' END))
+""".format(grace=CHANNEL_GRACE)
+
+
+def has_access(db, user_id: int | None, grace: bool = False) -> bool:
+    if not user_id:
+        return False
+    return bool(db.execute(text(f"SELECT {_ACCESS_SQL} FROM users u WHERE u.id = :u"),
+                           {"u": user_id, "tiers": list(CHANNEL_ACCESS_TIERS),
+                            "grace": grace}).scalar())
+
+
+_invite_url: str | None = None
+
+
+def channel_invite() -> str | None:
+    """Постоянная ссылка с заявкой на вступление: пускает только бот, пересылать
+    её бесполезно. Создаётся один раз, хранится в data/scan_state."""
+    global _invite_url
+    if _invite_url or not CHANNEL_ID:
+        return _invite_url
+    try:
+        with open(INVITE_CACHE, encoding="utf-8") as f:
+            cached = f.read().strip().split("\n")
+        if len(cached) == 2 and cached[0] == str(CHANNEL_ID) and cached[1]:
+            _invite_url = cached[1]
+            return _invite_url
+    except OSError:
+        pass
+    res = tg("createChatInviteLink", {"chat_id": CHANNEL_ID, "name": "Бот оплаты",
+                                      "creates_join_request": True})
+    if res and res.get("ok"):
+        _invite_url = res["result"]["invite_link"]
+        try:
+            os.makedirs(os.path.dirname(INVITE_CACHE), exist_ok=True)
+            with open(INVITE_CACHE, "w", encoding="utf-8") as f:
+                f.write(f"{CHANNEL_ID}\n{_invite_url}")
+        except OSError as e:
+            _log(f"invite cache write error: {e}")
+    else:
+        _log(f"createChatInviteLink failed: {res}")
+    return _invite_url
+
+
 # ── обработчики ─────────────────────────────────────────────────────────────
 def _pricing_keyboard(db, chat_id: int, campaign: str | None, consent: bool) -> list:
     kb = [[{"text": "💳 Выбрать тариф", "url": pricing_url(new_claim_token(db, chat_id), campaign)}]]
@@ -201,8 +278,48 @@ def _pricing_keyboard(db, chat_id: int, campaign: str | None, consent: bool) -> 
     return kb
 
 
+def handle_site_link(chat: dict, token: str) -> None:
+    """/start link_<token> из профиля сайта: привязать чат к вошедшему аккаунту.
+    Последняя привязка побеждает, как в /api/tg-pay/claim."""
+    db = SessionLocal()
+    try:
+        lead = upsert_lead(db, chat, "site")
+        row = db.execute(text("""
+            UPDATE tg_pay_site_links SET used_at = now(), chat_id = :c
+            WHERE token = :t AND used_at IS NULL AND expires_at > now()
+            RETURNING user_id
+        """), {"t": token, "c": chat["id"]}).first()
+        if not row:
+            kb = _pricing_keyboard(db, chat["id"], lead["start_param"], True)
+            db.commit()
+            send(chat["id"], "Ссылка устарела. Нажмите «Подключить Telegram» в профиле "
+                             "на сайте ещё раз.", kb)
+            return
+        user_id = row[0]
+        db.execute(text("UPDATE tg_pay_leads SET user_id = :u, linked_at = now() "
+                        "WHERE chat_id = :c AND user_id IS DISTINCT FROM :u"),
+                   {"u": user_id, "c": chat["id"]})
+        _event(db, chat["id"], "claim", user_id, {"via": "site"})
+        access = has_access(db, user_id)
+        db.commit()
+    finally:
+        db.close()
+    if access:
+        send(chat["id"], "✅ Telegram подключён к аккаунту Фрейма. Закрытый канал входит "
+                         "в ваш тариф, вход по кнопке:", channel_button(channel_invite()))
+    else:
+        send(chat["id"], "✅ Telegram подключён к аккаунту Фрейма. Сюда придут сообщения "
+                         "об оплате и продлении. Закрытый канал открывается с тарифом "
+                         "«Канал», Basic или Pro.",
+             [[{"text": "💳 Выбрать тариф", "url": f"{SITE}/pricing?src=tg_bot&feature=site_link"}]])
+
+
 def handle_start(chat: dict, arg: str | None) -> None:
     campaign = clean_start_param(arg)
+    tok = link_token(campaign)
+    if tok:
+        handle_site_link(chat, tok)
+        return
     db = SessionLocal()
     try:
         lead = upsert_lead(db, chat, campaign)
@@ -243,6 +360,8 @@ def handle_status(chat_id: int) -> None:
             msg = (f"Подписка {TIER_NAMES.get(sub['tier'], sub['tier'])} до "
                    f"{fmt_date(sub['expires_at'])}, {renew}.")
         kb = _pricing_keyboard(db, chat_id, lead["start_param"] if lead else None, True) if lead else None
+        if lead and has_access(db, lead["user_id"]):
+            kb = channel_button(channel_invite()) + (kb or [])
         db.commit()
     finally:
         db.close()
@@ -303,7 +422,88 @@ def handle_stats(chat_id: int) -> None:
     send(chat_id, "\n".join(lines))
 
 
+def handle_join_request(req: dict) -> None:
+    """Заявка в закрытый канал: одобряем, если у привязанного аккаунта есть право.
+    Отказ: сначала пишем (user_chat_id живёт 5 минут, пока заявка не обработана),
+    потом отклоняем."""
+    if not CHANNEL_ID or req["chat"]["id"] != CHANNEL_ID:
+        return
+    uid = req["from"]["id"]
+    db = SessionLocal()
+    try:
+        lead = _lead(db, uid)
+        ok = bool(lead) and has_access(db, lead["user_id"])
+        if ok:
+            _event(db, uid, "channel_join", lead["user_id"])
+        db.commit()
+    finally:
+        db.close()
+    if ok:
+        tg("approveChatJoinRequest", {"chat_id": CHANNEL_ID, "user_id": uid})
+        return
+    if lead and lead["user_id"]:
+        msg = ("Закрытый канал открывается с тарифом «Канал», Basic или Pro. "
+               "Активной подписки на привязанном аккаунте нет.")
+        kb = [[{"text": "💳 Выбрать тариф", "url": f"{SITE}/pricing?src=tg_bot&feature=channel_join"}]]
+    else:
+        msg = ("Закрытый канал Фрейма доступен по подписке. Нажмите кнопку, бот покажет "
+               "тарифы. Если подписка уже есть, подключите Telegram в профиле на сайте.")
+        kb = [[{"text": "💳 Оформить подписку", "url": f"https://t.me/{os.environ.get('PAY_BOT_USERNAME') or 'FrameDataPayBot'}?start=channel_join"}]]
+    tg("sendMessage", {"chat_id": req.get("user_chat_id") or uid, "text": msg,
+                       "reply_markup": {"inline_keyboard": kb}})
+    tg("declineChatJoinRequest", {"chat_id": CHANNEL_ID, "user_id": uid})
+
+
+# Кого бот пускал в канал и кто с тех пор не удалён, а права уже нет (с запасом
+# CHANNEL_GRACE на запоздалое продление).
+KICK_SQL = """
+    SELECT l.chat_id, l.user_id
+    FROM tg_pay_leads l
+    JOIN LATERAL (SELECT max(at) AS at FROM tg_pay_events
+                  WHERE chat_id = l.chat_id AND kind = 'channel_join') j ON j.at IS NOT NULL
+    LEFT JOIN LATERAL (SELECT max(at) AS at FROM tg_pay_events
+                       WHERE chat_id = l.chat_id AND kind = 'channel_kick') k ON true
+    LEFT JOIN users u ON u.id = l.user_id
+    WHERE (k.at IS NULL OR k.at < j.at)
+      AND NOT COALESCE({access}, false)
+""".format(access=_ACCESS_SQL)
+
+
+def sync_channel() -> int:
+    """Раз в час: убрать из канала тех, у кого кончилась подписка. ban + сразу
+    unban: человек вылетает, но после оплаты сможет вернуться по заявке."""
+    if not CHANNEL_ID:
+        return 0
+    db = SessionLocal()
+    kicked = 0
+    try:
+        rows = db.execute(text(KICK_SQL), {"tiers": list(CHANNEL_ACCESS_TIERS),
+                                           "grace": True}).mappings().all()
+        for r in rows:
+            if r["chat_id"] in ADMIN_IDS:
+                continue
+            res = tg("banChatMember", {"chat_id": CHANNEL_ID, "user_id": r["chat_id"]})
+            if not (res and res.get("ok")):
+                _log(f"banChatMember {r['chat_id']} failed: {res}")
+                continue
+            tg("unbanChatMember", {"chat_id": CHANNEL_ID, "user_id": r["chat_id"],
+                                   "only_if_banned": True})
+            _event(db, r["chat_id"], "channel_kick", r["user_id"])
+            db.commit()
+            kicked += 1
+            send(r["chat_id"], "Подписка закончилась, доступ в закрытый канал закрыт. "
+                               "После продления снова откроется по кнопке в боте.",
+                 [[{"text": "🔄 Продлить", "url": f"{SITE}/pricing?src=tg_bot&feature=channel_kick"}]])
+    finally:
+        db.close()
+    return kicked
+
+
 def process_update(update: dict) -> None:
+    req = update.get("chat_join_request")
+    if req:
+        handle_join_request(req)
+        return
     cb = update.get("callback_query")
     if cb:
         if cb.get("data") == CB_CONSENT and cb.get("message"):
@@ -363,8 +563,11 @@ def scan_paid() -> int:
     sent = 0
     try:
         for r in db.execute(PAID_SQL).mappings().all():
-            ok = send(r["chat_id"], paid_text(r["tier"], r["period"], r["expires_at"],
-                                              first=not r["had_paid"]))
+            first = not r["had_paid"]
+            kb = (channel_button(channel_invite())
+                  if first and r["tier"] in CHANNEL_ACCESS_TIERS else None)
+            ok = send(r["chat_id"], paid_text(r["tier"], r["period"], r["expires_at"], first=first),
+                      kb or None)
             # Событие пишем и при неудаче: blocked уже помечен, повторять не надо.
             _event(db, r["chat_id"], "paid", r["user_id"],
                    {"sub_id": r["sub_id"], "delivered": ok, "source": r["source"]})
@@ -391,8 +594,19 @@ def main() -> None:
     _setup_bot_profile()
     offset = None
     next_scan = 0.0
+    next_sync = time.monotonic() + 120  # первая сверка канала через 2 минуты после старта
+    if CHANNEL_ID:
+        _log(f"channel={CHANNEL_ID} invite={'ok' if channel_invite() else 'нет'}")
     while True:
         try:
+            if CHANNEL_ID and time.monotonic() >= next_sync:
+                next_sync = time.monotonic() + CHANNEL_SYNC_EVERY_S
+                try:
+                    n = sync_channel()
+                    if n:
+                        _log(f"channel kicks: {n}")
+                except Exception as e:
+                    _log(f"sync_channel error: {e}")
             if time.monotonic() >= next_scan:
                 next_scan = time.monotonic() + PAID_SCAN_EVERY_S
                 try:
@@ -403,7 +617,8 @@ def main() -> None:
                     _log(f"scan_paid error: {e}")
             # long-poll 20с (как alert_bot): через релей 30с упирается в таймауты.
             params = {"timeout": 20,
-                      "allowed_updates": json.dumps(["message", "callback_query"])}
+                      "allowed_updates": json.dumps(["message", "callback_query",
+                                                     "chat_join_request"])}
             if offset:
                 params["offset"] = offset
             data = requests.get(f"{API_BASE}/getUpdates", params=params, timeout=30).json()

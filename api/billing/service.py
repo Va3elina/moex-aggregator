@@ -33,6 +33,7 @@ from api.billing.factory import (
 from api.billing.plans import (
     AUTOPAY_CONSENT_LEGACY,
     AUTOPAY_CONSENT_VERSION,
+    SITE_TIERS,
     TIER_LEVELS,
     get_plan,
     monthly_fallback,
@@ -1110,7 +1111,8 @@ def sync_user_role(db: Session, user: User) -> str:
     else:
         # Берём наивысший tier среди активных
         best_tier = max(active_subs, key=lambda s: TIER_LEVELS.get(s.tier, 0)).tier
-        new_role = best_tier
+        # channel даёт только закрытый Telegram-канал: на сайте это Free.
+        new_role = best_tier if best_tier in SITE_TIERS else "free"
 
     if user.role != new_role:
         log.info("sync_user_role: user #%s %s → %s", user.id, user.role, new_role)

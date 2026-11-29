@@ -18,9 +18,15 @@ from dataclasses import dataclass
 #
 # Premium убран 2026-05-20 — спецификация тарифов сжата до 3 уровней
 # (Free / Basic / Pro). Все бывшие Premium фичи перенесены в Pro.
-TIER_LEVELS: dict[str, int] = {
+#
+# channel (2026-11-29) — только закрытый Telegram-канал, сайт на уровне Free.
+# Уровень дробный, между free и basic: так биллинг сам считает переход
+# channel → basic апгрейдом, а basic → channel переходом вниз. users.role у
+# такого подписчика остаётся 'free' (sync_user_role), гейты сайта его не видят.
+TIER_LEVELS: dict[str, float] = {
     "guest": 0,     # не залогинен
     "free": 1,      # залогинен без подписки
+    "channel": 1.5,
     "basic": 2,
     "pro": 3,
     "admin": 99,    # роль из users.role — обходит все проверки
@@ -51,6 +57,18 @@ class Plan:
 # env (без деплоя). Затрагивает цену в /plans, checkout и конверсию триала.
 BASIC_MONTHLY = float(os.getenv("BASIC_MONTHLY_OVERRIDE") or 2900.00)
 PRO_MONTHLY = 5900.00
+
+# Тариф «Канал» (решение владельца 2026-11-29): 1900 ₽ в месяц, на год 1490 ₽ в
+# месяц. Скидка годовой ≈22%, не стандартные 20% из _make_pair, поэтому пара
+# задана явно.
+CHANNEL_MONTHLY = 1900.00
+CHANNEL_YEARLY = 17880.00
+
+# Тарифы с доступом в закрытый Telegram-канал (бот @FrameDataPayBot пускает и
+# удаляет по этому списку, signals/pay_bot.py).
+CHANNEL_ACCESS_TIERS = ("channel", "basic", "pro")
+# Тарифы, которые дают доступ к сайту (users.role). channel сюда не входит.
+SITE_TIERS = ("basic", "pro")
 
 
 # === Бесплатный пробный период (free trial) ===
@@ -119,6 +137,15 @@ def _make_pair(tier: str, title_base: str, monthly_price: float, popular: bool =
 PLANS: dict[str, Plan] = {
     p.plan_id: p
     for p in [
+        Plan(plan_id="channel_monthly", tier="channel", period="monthly",
+             title="Канал — месяц", description="Закрытый Telegram-канал на 30 дней",
+             amount=CHANNEL_MONTHLY, duration_days=30),
+        Plan(plan_id="channel_yearly", tier="channel", period="yearly",
+             title="Канал — год",
+             description=f"Закрытый Telegram-канал на 365 дней. "
+                         f"Экономия {round(CHANNEL_MONTHLY * 12 - CHANNEL_YEARLY)} ₽",
+             amount=CHANNEL_YEARLY, duration_days=365,
+             badge=f"Скидка {round((1 - CHANNEL_YEARLY / (CHANNEL_MONTHLY * 12)) * 100)}%"),
         *_make_pair("basic", "Basic", BASIC_MONTHLY),
         *_make_pair("pro", "Pro", PRO_MONTHLY, popular=True),
     ]
@@ -208,7 +235,7 @@ def tiers_grouped() -> list[dict]:
             "is_current_default": True,
         }
     ]
-    for tier in ("basic", "pro"):
+    for tier in ("channel", "basic", "pro"):
         monthly = PLANS.get(f"{tier}_monthly")
         yearly = PLANS.get(f"{tier}_yearly")
         if not monthly:

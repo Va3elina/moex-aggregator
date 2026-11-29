@@ -13,6 +13,7 @@ import AdminBillingInvites from '../components/AdminBillingInvites';
 import ApiKeysSection from '../components/profile/ApiKeysSection';
 import ExtensionTokenSection from '../components/profile/ExtensionTokenSection';
 import TelegramAlertsSection from '../components/profile/TelegramAlertsSection';
+import TgChannelSection from '../components/profile/TgChannelSection';
 import CancelFlowModal, { type RetentionOffer } from '../components/profile/CancelFlowModal';
 import { ALERTS_ENABLED } from '../config/alertsConfig';
 import { CSV_EXPORT_ENABLED, PUBLIC_API_ENABLED, PAYMENT_METHODS_UI_ENABLED } from '../config/features';
@@ -57,6 +58,7 @@ interface PaymentMethod {
 
 const TIER_LABELS: Record<string, string> = {
   free: 'Бесплатный план',
+  channel: 'Канал',
   basic: 'Basic',
   pro: 'Pro',
 };
@@ -834,6 +836,11 @@ export default function ProfilePage() {
             доступным через /login flow при необходимости. */}
       </div>
       )}
+
+      {/* ============ Секция: закрытый Telegram-канал ============ */}
+      <div className="rounded-2xl border p-6" style={cardStyle}>
+        <TgChannelSection />
+      </div>
 
       {/* ============ Секция: API-ключи ============
           KILL-SWITCH: скрыто до официального запуска (config/features.ts). */}
