@@ -27,7 +27,8 @@ if "@db:" in _db:
     os.environ["DB_URL"] = _db.replace("@db:", "@127.0.0.1:")
 
 from api.database import SessionLocal, engine       # noqa: E402
-from api.models import User, Alert, AlertFire        # noqa: E402
+from api.models import User, Alert, AlertFire, AlertEvent  # noqa: E402
+from api.services.alert_quota import plan_pauses, PLAN_PAUSED_EVENT  # noqa: E402
 from api.services.oi_screener import low_activity_set  # noqa: E402
 from signals.db import get_latest_price              # noqa: E402
 from signals.detectors.oi import (  # noqa: E402
@@ -677,7 +678,8 @@ _OI_ASSET_INDICATORS = {"oi_move", "oi_zscore", "oi_participants", "oi_level", "
 
 
 def run_once() -> dict:
-    summary = {"checked": 0, "fired": 0, "skipped": 0, "unlinked": 0, "errors": 0}
+    summary = {"checked": 0, "fired": 0, "skipped": 0, "unlinked": 0, "errors": 0,
+               "plan_paused": 0}
     # ЗАЩИТА ОТ НАЛОЖЕНИЯ ПРОГОНОВ (PR #208). reserve-перед-send (PR #207) спасает от
     # ПОСЛЕДОВАТЕЛЬНОГО сбоя коммита, но два ОДНОВРЕМЕННЫХ прогона (cron-tick поверх
     # затянувшегося >5мин прогона, либо ручной `python -m signals.alerts_run` во время
@@ -718,6 +720,28 @@ def run_once() -> dict:
         # Префетч юзеров одним запросом (а не по одному на алерт).
         uids = {a.user_id for a in alerts}
         users = {u.id: u for u in db.query(User).filter(User.id.in_(uids)).all()} if uids else {}
+        # Квота по тарифу: подписка кончилась (role → free, квота 0) или тариф
+        # понизился (Pro → Basic, 20) → лишние активные алерты ставим на паузу,
+        # а не продолжаем слать (решение владельца 2026-11-29). Паузим самые
+        # новые, старые оставляем. Продлил подписку → включает сам в кабинете
+        # (PATCH status=active проверяет ту же квоту). Сбой здесь не должен
+        # ронять прогон — алерты тогда проверяются как раньше.
+        try:
+            to_pause = plan_pauses(alerts, {uid: u.role for uid, u in users.items()})
+            if to_pause:
+                for a in to_pause:
+                    a.status = "paused"
+                    db.add(AlertEvent(alert_id=a.id, user_id=a.user_id, event=PLAN_PAUSED_EVENT,
+                                      asset=a.asset, indicator=a.indicator, source=a.source))
+                db.commit()
+                paused_ids = {a.id for a in to_pause}
+                alerts = [a for a in alerts if a.id not in paused_ids]
+                summary["plan_paused"] = len(paused_ids)
+                print(f"[alerts_run] plan quota: paused {len(paused_ids)} alert(s) of "
+                      f"{len({a.user_id for a in to_pause})} user(s)")
+        except Exception as e:
+            db.rollback()
+            print(f"[alerts_run] plan quota check failed, skipped: {type(e).__name__}: {e}")
         # Дедуп: значение метрики считаем ОДИН раз на (indicator, asset, clgroup,
         # timeframe, fund_ids) за проход — 50 алертов на SR-цену = 1 запрос, а не 50.
         # timeframe в ключе обязателен: 1d и 5m на один актив дают РАЗНЫЕ значения

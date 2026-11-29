@@ -2836,7 +2836,11 @@ export async function deleteAllAlerts(): Promise<{ deleted: number }> {
 }
 export async function setAlertStatus(id: number, status: 'active' | 'paused'): Promise<AlertInfo> {
     const resp = await apiFetch(`${API_BASE}/api/alerts/${id}?status=${status}`, { method: 'PATCH' });
-    if (!resp.ok) throw new Error(t('Не удалось изменить уведомление'));
+    if (!resp.ok) {
+        // 403 — подписка кончилась / лимит включённых: показываем причину с бэка.
+        const body = await resp.json().catch(() => null) as { detail?: unknown } | null;
+        throw new Error(typeof body?.detail === 'string' ? body.detail : t('Не удалось изменить уведомление'));
+    }
     return resp.json();
 }
 // Таймфрейм источника сигнала ('5m'|'1h'|'1d') — только для oi_move/oi_participants/
