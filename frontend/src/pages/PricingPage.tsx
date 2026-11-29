@@ -97,6 +97,7 @@ interface SaleView {
 const TIER_LEVELS: Record<string, number> = {
   guest: 0,
   free: 1,
+  channel: 1.5,
   basic: 2,
   pro: 3,
   premium: 4,
@@ -729,7 +730,8 @@ export default function PricingPage() {
           не рекламирует. Что входит во Free, по-прежнему видно в сравнительной
           таблице ниже. Бэкенд продолжает отдавать free в /api/billing/plans —
           фильтруем на рендере, чтобы вернуть карточку одной строкой. */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-5 max-w-3xl mx-auto">
+      <div className={`grid grid-cols-1 gap-4 md:gap-5 mx-auto ${
+        data.tiers.some((x) => x.tier === 'channel') ? 'md:grid-cols-3 max-w-5xl' : 'md:grid-cols-2 max-w-3xl'}`}>
         {data.tiers.filter((x) => x.tier !== 'free').map((tier) => {
           const meta = TIER_META[tier.tier] || TIER_META.free;
           const variant = tier.tier === 'free' ? null : (period === 'yearly' ? tier.yearly : tier.monthly);

@@ -29,6 +29,7 @@ export interface PlanVariant {
 // нейтральные оттенки с возрастающим контрастом снизу вверх.
 export const TIER_META: Record<string, { color: string; accentBg: string }> = {
   free:    { color: 'var(--text-muted)',     accentBg: 'color-mix(in srgb, var(--text-muted) 12%, transparent)' },
+  channel: { color: 'var(--text-secondary)', accentBg: 'color-mix(in srgb, var(--text-secondary) 10%, transparent)' },
   basic:   { color: 'var(--text-secondary)', accentBg: 'color-mix(in srgb, var(--text-secondary) 10%, transparent)' },
   pro:     { color: 'var(--accent)',         accentBg: 'color-mix(in srgb, var(--accent) 14%, transparent)' },
   premium: { color: 'var(--text-primary)',   accentBg: 'color-mix(in srgb, var(--text-primary) 12%, transparent)' },
@@ -54,10 +55,15 @@ export const CARD_FEATURES: Array<{
   key: string;
   label: string;
   free: boolean | string;
+  /** Тариф «Канал»: закрытый Telegram-канал, сайт как на Free. Не задано = как free. */
+  channel?: boolean | string;
   basic: boolean | string;
   pro: boolean | string;
   soon?: boolean;
 }> = [
+  // Закрытый Telegram-канал (2026-11-29): входит в Канал, Basic и Pro. Доступ
+  // выдаёт бот @FrameDataPayBot по подписке (signals/pay_bot.py).
+  { key: 'channel',    label: 'Закрытый Telegram-канал',      free: false, channel: true, basic: true, pro: true },
   { key: 'indicators', label: 'Все 9 индикаторов',            free: true,  basic: true, pro: true },
   { key: 'assets',     label: 'Все активы и таймфреймы',      free: true,  basic: true, pro: true },
   { key: 'history',    label: 'Вся история',                  free: true,  basic: true, pro: true },
@@ -226,8 +232,14 @@ export default function TierPlanCard({
       {tier === 'free' && <div className="flex-1 mb-5" />}
       {tier !== 'free' && (
         <ul className="flex-1 space-y-2 mb-5 text-sm">
-          {CARD_FEATURES.map((f, i) => {
-            const v = f[(tier === 'basic' || tier === 'pro' ? tier : 'free')];
+          {CARD_FEATURES
+            // Карточка «Канал» показывает только то, что в неё входит: остальное
+            // это тариф сайта, и ряд крестов здесь только путал бы.
+            .filter((f) => tier !== 'channel' || (f.channel ?? f.free) !== false)
+            .map((f, i) => {
+            const v = tier === 'channel'
+              ? (f.channel ?? f.free)
+              : f[(tier === 'basic' || tier === 'pro' ? tier : 'free')];
             const included = v !== false;
             const label = t(typeof v === 'string' ? v : f.label);
             // soon = фича в этом тарифе заявлена, но ещё не работает:

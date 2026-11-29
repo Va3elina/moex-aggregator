@@ -54,7 +54,7 @@ NO_METHOD_GRACE_MINUTES = 15
 NO_METHOD_LOOKBACK_HOURS = 24
 KIND_PAID_NO_METHOD = "paid_no_method"
 
-TIER_NAMES = {"basic": "Basic", "pro": "Pro", "premium": "Premium"}
+TIER_NAMES = {"channel": "Канал", "basic": "Basic", "pro": "Pro", "premium": "Premium"}
 PERIOD_NAMES = {"monthly": "месяц", "yearly": "год", "trial": "пробный период"}
 
 
