@@ -33,6 +33,7 @@ from api.models.telegram_link_token import TelegramLinkToken
 from api.routers.auth import get_current_user
 from api.billing.tiers import user_tier
 from api.billing.features import get_common_features
+from api.services.alert_quota import alerts_quota_for_role, NO_PLAN_DETAIL
 
 router = APIRouter(prefix="/api/alerts", tags=["alerts"])
 
@@ -723,6 +724,23 @@ def update_alert(
     if not a:
         raise HTTPException(status_code=404, detail="Алерт не найден")
     if status in ("active", "paused") and status != a.status:
+        if status == "active":
+            # Включить можно только в пределах квоты тарифа: иначе после окончания
+            # подписки (eval-loop ставит алерты на паузу, см. services/alert_quota)
+            # юзер просто снял бы паузу и получал уведомления без подписки.
+            quota = alerts_quota_for_role(user.role)
+            if quota == 0:
+                raise HTTPException(status_code=403, detail=NO_PLAN_DETAIL)
+            if quota is not None:
+                active = db.query(Alert).filter(
+                    Alert.user_id == user.id, Alert.status == "active", Alert.id != a.id,
+                ).count()
+                if active >= quota:
+                    raise HTTPException(
+                        status_code=403,
+                        detail=f"На вашем тарифе можно держать включёнными {quota} уведомлений — "
+                               f"поставьте на паузу другое или перейдите на Pro",
+                    )
         a.status = status
         _log_alert_event(
             db, alert_id=a.id, user_id=user.id,
