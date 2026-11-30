@@ -53,8 +53,7 @@ const PAGE_TOUR_KEYS: Record<string, string> = {
 // Баффетт в конце. Мобильный rail (MobileBottomRail) — отдельный список.
 const NAV_ITEMS: { path: string; label: string; disabled?: boolean; badge?: string; adminOnly?: boolean; feature?: string }[] = [
   { path: '/heatmap', label: 'Карта рынка' },
-  // NEW — внутри появилась вкладка «Скринер сигналов» (04.07.2026).
-  { path: '/oi', label: 'Открытые позиции', badge: 'New' },
+  { path: '/oi', label: 'Открытые позиции' },
   { path: '/funds-money', label: 'Деньги в фондах' },
   // Smart-money tracking — что покупают/продают БПИФ. Pro-only фича.
   { path: '/fund-trades', label: 'Сделки фондов' },
