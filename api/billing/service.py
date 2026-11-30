@@ -33,6 +33,7 @@ from api.billing.factory import (
 from api.billing.plans import (
     AUTOPAY_CONSENT_LEGACY,
     AUTOPAY_CONSENT_VERSION,
+    CHANNEL_ON_SALE,
     SITE_TIERS,
     TIER_LEVELS,
     get_plan,
@@ -207,6 +208,9 @@ def assert_can_purchase(db: Session, user: User, plan, switch_down: bool = False
     # (sync_user_role её не трогает).
     if getattr(user, "role", None) == "admin" and not is_test_user(user):
         raise ValueError("У админа полный доступ — оформление подписок не требуется")
+
+    if getattr(plan, "tier", None) == "channel" and not CHANNEL_ON_SALE:
+        raise ValueError("Тариф пока недоступен")
 
     # === Гейт верификации email (ANTI-BYPASS, серверная проверка из БД) ===
     # Оплатить можно только с подтверждённым РЕАЛЬНЫМ email: иначе чек 54-ФЗ

@@ -29,9 +29,21 @@ def test_channel_between_free_and_basic():
     assert lv["free"] < lv["channel"] < lv["basic"] < lv["pro"]
 
 
-def test_channel_in_pricing_first():
-    tiers = [t["tier"] for t in plans.tiers_grouped()]
-    assert tiers == ["free", "channel", "basic", "pro"]
+def test_channel_hidden_from_pricing_until_on_sale(monkeypatch):
+    monkeypatch.setattr(plans, "CHANNEL_ON_SALE", False)
+    assert [t["tier"] for t in plans.tiers_grouped()] == ["free", "basic", "pro"]
+    monkeypatch.setattr(plans, "CHANNEL_ON_SALE", True)
+    assert [t["tier"] for t in plans.tiers_grouped()] == ["free", "channel", "basic", "pro"]
+
+
+def test_channel_not_purchasable_until_on_sale(monkeypatch):
+    import pytest
+    from api.billing import service
+
+    monkeypatch.setattr(service, "CHANNEL_ON_SALE", False)
+    user = SimpleNamespace(id=1, role="free", is_verified=True, email="a@b.ru")
+    with pytest.raises(ValueError, match="недоступен"):
+        service.assert_can_purchase(None, user, plans.PLANS["channel_monthly"])
 
 
 def test_access_tiers():
