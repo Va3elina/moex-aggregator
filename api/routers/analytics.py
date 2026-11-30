@@ -2317,7 +2317,7 @@ def get_revenue(user=Depends(require_admin)):
     без триалов, возвратов и инвайтов. Инвайт — подарок, и в выручке ему не
     место, иначе она выглядит в разы больше, чем есть.
     """
-    return get_or_compute("admin:revenue:v1", _compute_revenue, ttl=300)
+    return get_or_compute("admin:revenue:v2", _compute_revenue, ttl=300)
 
 
 _PAID_WHERE = """
@@ -2362,6 +2362,16 @@ def _compute_revenue() -> dict:
               AND expires_at > now()
         """)).scalar()
         registered = conn.execute(text("SELECT COUNT(*) FROM users")).scalar()
+        # Число для ежемесячного отчёта Бирже по FUTOI (скилл moex-futoi-report):
+        # сами купили (есть платёж, не триал, не инвайт, не возврат) и подписка
+        # действует сейчас. Отменённое автопродление до конца срока — считается.
+        futoi_users = conn.execute(text("""
+            SELECT COUNT(DISTINCT user_id) FROM subscriptions
+            WHERE amount > 0 AND NOT COALESCE(is_trial, false)
+              AND status IN ('active', 'expired', 'cancelled')
+              AND yk_payment_id IS NOT NULL AND period <> 'invite'
+              AND started_at <= now() AND COALESCE(expires_at, 'infinity') > now()
+        """)).scalar()
 
     return {
         "payers": int(total["payers"] or 0),
@@ -2371,6 +2381,7 @@ def _compute_revenue() -> dict:
         "rub_30": float(last30["rub"] or 0),
         "active_paid": int(active or 0),
         "registered": int(registered or 0),
+        "futoi_users": int(futoi_users or 0),
         "by_month": [{"month": r[0], "payers": int(r[1]), "rub": float(r[2])} for r in by_month],
         "mix": [{"tier": r[0], "period": r[1], "n": int(r[2]), "rub": float(r[3])} for r in mix],
         "repeat": [{"payments": int(r[0]), "users": int(r[1])} for r in repeat],
