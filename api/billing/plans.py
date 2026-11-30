@@ -67,6 +67,9 @@ CHANNEL_YEARLY = 17880.00
 # Тарифы с доступом в закрытый Telegram-канал (бот @FrameDataPayBot пускает и
 # удаляет по этому списку, signals/pay_bot.py).
 CHANNEL_ACCESS_TIERS = ("channel", "basic", "pro")
+# Тариф «Канал» ещё проектируется (2026-11-30): на сайте не показываем и не продаём.
+# Доступ в канал по Basic/Pro работает. Включить: PLAN_CHANNEL_ON_SALE=1.
+CHANNEL_ON_SALE = os.getenv("PLAN_CHANNEL_ON_SALE", "0") == "1"
 # Тарифы, которые дают доступ к сайту (users.role). channel сюда не входит.
 SITE_TIERS = ("basic", "pro")
 
@@ -236,6 +239,8 @@ def tiers_grouped() -> list[dict]:
         }
     ]
     for tier in ("channel", "basic", "pro"):
+        if tier == "channel" and not CHANNEL_ON_SALE:
+            continue
         monthly = PLANS.get(f"{tier}_monthly")
         yearly = PLANS.get(f"{tier}_yearly")
         if not monthly:

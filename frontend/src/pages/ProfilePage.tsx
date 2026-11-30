@@ -838,9 +838,7 @@ export default function ProfilePage() {
       )}
 
       {/* ============ Секция: закрытый Telegram-канал ============ */}
-      <div className="rounded-2xl border p-6" style={cardStyle}>
-        <TgChannelSection />
-      </div>
+      <TgChannelSection cardStyle={cardStyle} />
 
       {/* ============ Секция: API-ключи ============
           KILL-SWITCH: скрыто до официального запуска (config/features.ts). */}
