@@ -1,48 +1,32 @@
 #!/usr/bin/env python3
-"""Ежемесячный отчёт Бирже об использовании FUTOI (АлгоПак).
+"""Ежемесячный отчёт Бирже об использовании FUTOI (АлгоПак): xlsx + pdf.
 
-Считает число конечных пользователей на проде и собирает xlsx + pdf по шаблону.
+    python3 report.py --month 2026-12 --count 18
+    python3 report.py --month 2026-12 --count 18 --out ~/Desktop
 
-    python3 report.py                 # текущий месяц (запускать в последний день месяца)
-    python3 report.py --month 2026-12
-    python3 report.py --month 2026-12 --count 18   # без SSH, число уже известно
-
-Нужно: openpyxl (pip install openpyxl), SSH-доступ root@<сервер> по ключу
-(без пароля) — только для подсчёта; LibreOffice (soffice) — для PDF.
+--count — число из https://framedata.ru/admin/stats, строка «Отчёт Бирже по FUTOI».
+Нужно: openpyxl и reportlab (pip install openpyxl reportlab). Больше ничего:
+ни репозитория, ни доступа к серверу.
 """
 from __future__ import annotations
 
 import argparse
-import shutil
-import subprocess
-import sys
 from datetime import date
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SERVER = "root@103.88.243.232"
 MONTHS = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль",
           "август", "сентябрь", "октябрь", "ноябрь", "декабрь"]
 MONTHS_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля",
               "августа", "сентября", "октября", "ноября", "декабря"]
-
-# Методика с октября 2026 (решение Вадима 30.10.2026): конечный пользователь =
-# сам купил подписку (amount > 0, есть платёж, не триал, не возврат),
-# и подписка действует на момент подсчёта.
-QUERY = r'''
-import os
-from sqlalchemy import create_engine, text
-e = create_engine(os.environ["DB_URL"])
-B = ("s.amount>0 and not s.is_trial and s.status in ('active','expired','cancelled') "
-     "and s.yk_payment_id is not null and s.started_at is not null")
-with e.connect() as c:
-    q = lambda sql: c.execute(text(sql)).scalar()
-    print("NOW", q("select now()"))
-    print("COUNT", q("select count(distinct s.user_id) from subscriptions s where " + B +
-                    " and s.started_at<=now() and coalesce(s.expires_at,'2100-01-01')>now()"))
-    print("INMONTH", q("select count(distinct s.user_id) from subscriptions s where " + B +
-                      " and s.started_at < '%(end)s' and coalesce(s.expires_at,'2100-01-01') >= '%(start)s'"))
-'''
+# Шрифты с кириллицей: macOS, Linux (в т.ч. песочница claude.ai), Windows.
+FONTS = [
+    "/System/Library/Fonts/Supplemental/Arial.ttf",
+    "/Library/Fonts/Arial Unicode.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+    "C:/Windows/Fonts/arial.ttf",
+]
 
 
 def last_day(y: int, m: int) -> date:
@@ -50,31 +34,43 @@ def last_day(y: int, m: int) -> date:
     return date.fromordinal(nxt.toordinal() - 1)
 
 
-def count_on_prod(y: int, m: int) -> int:
-    start = date(y, m, 1)
-    end = date(y + 1, 1, 1) if m == 12 else date(y, m + 1, 1)
-    script = QUERY % {"start": start, "end": end}
-    cmd = ["ssh", "-o", "ConnectTimeout=15", "-o", "BatchMode=yes", SERVER,
-           "docker exec -i $(docker ps -qf label=com.docker.compose.service=api | head -1) python3 -"]
-    out = subprocess.run(cmd, input=script, capture_output=True, text=True, timeout=120)
-    if out.returncode != 0:
-        sys.exit(f"SSH/запрос не прошёл:\n{out.stderr}\nМожно задать число вручную: --count N")
-    vals = dict(line.split(" ", 1) for line in out.stdout.strip().splitlines())
-    print(f"Прод, {vals['NOW']}: действуют сейчас = {vals['COUNT']}, "
-          f"действовали в месяце хоть день = {vals['INMONTH']}")
-    return int(vals["COUNT"])
+def make_pdf(rows: list[tuple[str, str]], title: str, subtitle: str, path: Path) -> None:
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    from reportlab.lib import colors
+
+    font = next((f for f in FONTS if Path(f).exists()), None)
+    if not font:
+        raise SystemExit("Нет шрифта с кириллицей для PDF — открой xlsx и сохрани как PDF.")
+    pdfmetrics.registerFont(TTFont("Cyr", font))
+    h = ParagraphStyle("h", fontName="Cyr", fontSize=14, leading=18, spaceAfter=6)
+    sub = ParagraphStyle("s", fontName="Cyr", fontSize=9, leading=12)
+    cell = ParagraphStyle("c", fontName="Cyr", fontSize=10, leading=13)
+    data = [[Paragraph(a, cell), Paragraph(b, cell)] for a, b in rows]
+    t = Table(data, colWidths=[95 * mm, 75 * mm])
+    t.setStyle(TableStyle([
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+    ]))
+    doc = SimpleDocTemplate(str(path), pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm)
+    doc.build([Paragraph(title, h), Paragraph(subtitle, sub), Spacer(1, 8 * mm), t])
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--month", help="YYYY-MM, по умолчанию текущий месяц")
-    ap.add_argument("--count", type=int, help="число пользователей, если без SSH")
+    ap.add_argument("--count", type=int, required=True,
+                    help="число из framedata.ru/admin/stats («Отчёт Бирже по FUTOI»)")
     ap.add_argument("--out", default=".", help="папка для файлов")
     a = ap.parse_args()
 
     t = date.today()
     y, m = map(int, a.month.split("-")) if a.month else (t.year, t.month)
-    n = a.count if a.count is not None else count_on_prod(y, m)
+    ny, nm = (y + 1, 1) if m == 12 else (y, m + 1)
 
     import openpyxl
     wb = openpyxl.load_workbook(HERE / "template.xlsx")
@@ -82,8 +78,7 @@ def main() -> None:
     ws.title = f"Отчет FUTOI {m:02d}.{y}"
     ws["B8"] = f"{MONTHS[m - 1]} {y}"
     ws["B9"] = last_day(y, m).strftime("%d.%m.%Y")
-    ws["B13"] = n
-    ny, nm = (y + 1, 1) if m == 12 else (y, m + 1)
+    ws["B13"] = a.count
     ws["B16"] = f"«___» {MONTHS_GEN[nm - 1]} {ny} г."
 
     out = Path(a.out).expanduser()
@@ -92,13 +87,12 @@ def main() -> None:
     wb.save(xlsx)
     print(f"xlsx: {xlsx}")
 
-    soffice = shutil.which("soffice") or "/Applications/LibreOffice.app/Contents/MacOS/soffice"
-    if Path(soffice).exists() or shutil.which("soffice"):
-        subprocess.run([soffice, "--headless", "--convert-to", "pdf", "--outdir", str(out), str(xlsx)],
-                       capture_output=True)
-        print(f"pdf:  {xlsx.with_suffix('.pdf')}")
-    else:
-        print("PDF не собран: нет LibreOffice. Открой xlsx и сохрани как PDF.")
+    # PDF — те же строки, что в xlsx (кроме пустых).
+    rows = [(str(ws[f"A{r}"].value), str(ws[f"B{r}"].value))
+            for r in range(4, 17) if ws[f"A{r}"].value is not None]
+    pdf = xlsx.with_suffix(".pdf")
+    make_pdf(rows, str(ws["A1"].value), str(ws["A2"].value), pdf)
+    print(f"pdf:  {pdf}")
     print(f"Срок сдачи: не позднее 03.{nm:02d}.{ny}")
 
 

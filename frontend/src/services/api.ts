@@ -1753,6 +1753,7 @@ export interface RevenueReport {
   payers: number; payments: number; rub: number;
   payers_30: number; rub_30: number;
   active_paid: number; registered: number;
+  futoi_users: number;
   by_month: { month: string; payers: number; rub: number }[];
   mix: { tier: string; period: string; n: number; rub: number }[];
   repeat: { payments: number; users: number }[];

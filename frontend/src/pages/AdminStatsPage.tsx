@@ -61,6 +61,7 @@ import {
   getGrowth,
   getFeatures,
   getTgJoins,
+  getRevenue,
 } from '../services/api';
 import type {
   TgJoinsReport,
@@ -343,6 +344,13 @@ export default function AdminStatsPage() {
     }
   }, [authLoading, user, navigate]);
 
+  // Число для ежемесячного отчёта Бирже по FUTOI — от периода не зависит.
+  const [futoiUsers, setFutoiUsers] = useState<number | null>(null);
+  useEffect(() => {
+    if (authLoading || user?.role !== 'admin') return;
+    getRevenue().then((r) => setFutoiUsers(r.futoi_users)).catch(() => setFutoiUsers(null));
+  }, [authLoading, user, tick]);
+
   // Ответы по набору фильтров, пока открыта страница: переключение туда и
   // обратно мгновенное, свежие данные догружаются тихо, без затемнения.
   const statsCache = useRef(new Map<string, AnalyticsStats>());
@@ -547,6 +555,12 @@ export default function AdminStatsPage() {
           <Activity size={14} /> Состояние проекта
         </Link>
       </div>
+      {futoiUsers !== null && (
+        <p className="text-sm mb-4" style={{ color: 'var(--text-muted)' }}>
+          Отчёт Бирже по FUTOI: сейчас <b style={{ color: 'var(--text-primary)' }}>{futoiUsers}</b>{' '}
+          конечных пользователей (сами купили подписку, она действует)
+        </p>
+      )}
 
       {/* Панель, прилипающая под шапкой сайта: сверху период и срез, под ними
           разделы. Двумя строками на любой ширине: вместе разделы и фильтры
