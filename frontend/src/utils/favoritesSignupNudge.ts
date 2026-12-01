@@ -51,7 +51,7 @@ export function requestFavoriteAdd(current: readonly string[]): boolean {
   if (typeof window === 'undefined' || !isGuest() || !isTopSite()) return true;
   // Прогрев логотипов сцены окна (components/tier/PreviewScene 'favorites'):
   // окно откроется на следующей звёздочке — без пустых кружков вместо лого.
-  for (const t of ['SBER', 'GAZP', 'YDEX', 'LKOH']) new Image().src = `/logos/sm/${t}.png`;
+  for (const t of ['SBER', 'GAZP', 'LKOH', 'ROSN', 'NVTK', 'YDEX']) new Image().src = `/logos/sm/${t}.png`;
   const own = current.filter((id) => !DEFAULT_FAVORITES.has(id)).length;
   if (own < GUEST_FAVORITES_LIMIT) return true;
   window.dispatchEvent(new CustomEvent(FAV_SIGNUP_EVENT));
