@@ -568,6 +568,13 @@ button.fm-screener-th.active {
   white-space: nowrap;
 }
 
+/* Цифры «Доли» и «Силы» — тем же моноширинным шрифтом, что в таблице на ПК
+   (--font-mono), а не мобильным IBM Plex: у него цифры шире и «4,3×» читалось
+   вразрядку. Запятую в «Силе» поджимает RatioNum — как на ПК. */
+.fm-app .mono.fm-screener-num {
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
 .fm-screener-fav {
   align-self: stretch;
   display: flex;

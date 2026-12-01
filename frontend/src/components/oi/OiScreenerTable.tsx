@@ -53,6 +53,7 @@ import {
   fmtRatio, pluralAssets, sideShare, isStrengthAccent, readFavorites,
   filterSortScreenerRows, sharpRatioRange,
 } from './screenerShared';
+import RatioNum from './RatioNum';
 
 type Clgroup = 'FIZ' | 'YUR';
 
@@ -78,15 +79,6 @@ const horizonHelp = () => [
   { heading: tt('Недели'), body: tt('Сдвиг позиции за 14 торговых дней (около двух недель) против того, сколько актив обычно проходит за такой же срок. Показывает то, что копилось неделями и в дневной ленте незаметно.') },
 ];
 
-/** «4,3×» для колонки «Сила» с поджатым десятичным разделителем. В моноширинном
- *  шрифте запятая занимает целую клетку и раздвигала «4 , 3» — число выглядело
- *  шире и иначе, чем «79%» в соседней «Доле». */
-function RatioNum({ r }: { r: number }) {
-  const s = fmtRatio(r);
-  const m = s.match(/^(\d+)([.,])(\d)(×)$/);
-  if (!m) return <>{s}</>;
-  return <>{m[1]}<span style={{ margin: '0 -0.22em' }}>{m[2]}</span>{m[3]}{m[4]}</>;
-}
 // Кегль чисел «Доли» и «Силы» — общий, ×1,2 к базовому (2026-11).
 const NUM_FS = 'calc(var(--fs-base) * 1.2)';
 
