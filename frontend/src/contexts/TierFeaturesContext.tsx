@@ -292,12 +292,18 @@ export function useCommonFeatures(): CommonFeatures {
     const { user } = useAuth();
     const tier = normalizeTier(user?.role);
     const effective = effectiveTierForLimits(tier);
-    return matrix?.common[effective] ?? {
+    const base = matrix?.common[effective] ?? {
         csv_export: false,
         api_access: false,
         fund_trades_access: true,
         telegram_alerts_quota: 0,
     };
+    // Уведомления нужно где-то хранить и куда-то слать — гостю их нет (квота 0
+    // → замочек и предложение зарегистрироваться). Админу — без ограничений
+    // (бэкенд: alert_quota.alerts_quota_for_role).
+    if (!user) return { ...base, telegram_alerts_quota: 0 };
+    if (tier === 'admin') return { ...base, telegram_alerts_quota: null };
+    return base;
 }
 
 

@@ -28,7 +28,9 @@ if "@db:" in _db:
 
 from api.database import SessionLocal, engine       # noqa: E402
 from api.models import User, Alert, AlertFire, AlertEvent  # noqa: E402
-from api.services.alert_quota import plan_pauses, PLAN_PAUSED_EVENT  # noqa: E402
+from api.services.alert_quota import (  # noqa: E402
+    plan_pauses, PLAN_PAUSED_EVENT, oi_as_of_for_role, OI_ALERT_INDICATORS, tier_feature_error,
+)
 from api.services.oi_screener import low_activity_set  # noqa: E402
 from signals.db import get_latest_price              # noqa: E402
 from signals.detectors.oi import (  # noqa: E402
@@ -166,8 +168,14 @@ def eval_op(op: str, value: float, prev, threshold: float) -> bool:
     return False
 
 
-def compute_value(a: Alert):
-    """(value, ctx) или (None, None). ctx — доп. данные для текста уведомления."""
+def compute_value(a: Alert, as_of=None):
+    """(value, ctx) или (None, None). ctx — доп. данные для текста уведомления.
+
+    `as_of` — последняя дата данных открытых позиций, которую видит тариф
+    владельца (free — вчера, см. alert_quota.oi_as_of_for_role). Задан → OI-метрики
+    считаются по ряду до этой даты и только по дневной публикации: бесплатное
+    уведомление не должно быть свежее графика, который этот юзер видит."""
+    tf = "1d" if as_of is not None else (a.timeframe or "1d")
     if a.indicator == "price":
         # Самая свежая цена (intraday по 5м/60м, EOD по дневной у неликвидных).
         r = get_latest_price(a.asset)
@@ -176,7 +184,7 @@ def compute_value(a: Alert):
         close, ts, interval = r
         return close, {"interval": interval, "price_ts": ts}
     if a.indicator == "oi_zscore":
-        r = compute_oi_z(a.asset, a.clgroup or "FIZ")
+        r = compute_oi_z(a.asset, a.clgroup or "FIZ", as_of_date=as_of)
         if not r:
             return None, None
         z, last_diff, current_net = r
@@ -189,8 +197,8 @@ def compute_value(a: Alert):
         # по последнему внутридневному бару (тот же дневной сигнал, свежий источник).
         clg = a.clgroup or "FIZ"
         neutral = clg == "ALL"
-        interval = _TF_INTERVAL.get(a.timeframe or "1d", 24)
-        r = compute_position_atr(a.asset, "FIZ" if neutral else clg, interval=interval)
+        interval = _TF_INTERVAL.get(tf, 24)
+        r = compute_position_atr(a.asset, "FIZ" if neutral else clg, as_of_date=as_of, interval=interval)
         if not r:
             return None, None
         ratio, last_diff, current_net, direction, sig_date, legs = r
@@ -200,8 +208,8 @@ def compute_value(a: Alert):
     if a.indicator == "oi_participants":
         # «Резко изменилось число участников» — ATR14 по числу участников (npart).
         # FIZ/YUR — независимые счётчики (НЕ зеркальны), самостоятельные сигналы.
-        interval = _TF_INTERVAL.get(a.timeframe or "1d", 24)
-        r = compute_participants_atr(a.asset, a.clgroup or "FIZ", interval=interval)
+        interval = _TF_INTERVAL.get(tf, 24)
+        r = compute_participants_atr(a.asset, a.clgroup or "FIZ", as_of_date=as_of, interval=interval)
         if not r:
             return None, None
         ratio, last_diff, current_npart, direction, sig_date = r
@@ -217,8 +225,8 @@ def compute_value(a: Alert):
         clg = a.clgroup or "FIZ"
         if clg == "ALL":
             clg = "FIZ"
-        interval = _TF_INTERVAL.get(a.timeframe or "1d", 24)
-        series = get_position_series(a.asset, clg, days=7, interval=interval)
+        interval = _TF_INTERVAL.get(tf, 24)
+        series = get_position_series(a.asset, clg, days=7, as_of_date=as_of, interval=interval)
         if not series:
             return None, None
         d, net, npart, plong, pshort = series[-1]
@@ -293,7 +301,7 @@ def compute_value(a: Alert):
         if clg == "ALL":
             clg = "FIZ"
         lookback = int(float(a.threshold or 0))
-        series = get_position_series(a.asset, clg, days=(lookback or 4000))
+        series = get_position_series(a.asset, clg, days=(lookback or 4000), as_of_date=as_of)
         if len(series) < 11:
             return None, None
         # net_pct по каждому дню; ликвидность — по последнему дню.
@@ -780,12 +788,19 @@ def run_once() -> dict:
                 if not can_deliver:
                     summary["skipped"] += 1
                     continue
+                # Уведомление по срезу, которого тариф не видит (free: юрлица,
+                # число трейдеров — осталось с платной подписки) → не шлём.
+                if tier_feature_error(user.role, a.indicator, a.metric, a.clgroup):
+                    summary["skipped"] += 1
+                    continue
+                # Тариф с задержкой данных (free) → OI-метрики по вчерашнему ряду.
+                as_of = oi_as_of_for_role(user.role) if a.indicator in OI_ALERT_INDICATORS else None
                 ck = (a.indicator, a.asset, a.clgroup or "", a.timeframe or "1d",
-                      (a.fund_ids or "") if a.indicator == "funds_flow" else "")
+                      (a.fund_ids or "") if a.indicator == "funds_flow" else "", as_of)
                 if ck in value_cache:
                     value, ctx = value_cache[ck]
                 else:
-                    value, ctx = compute_value(a)
+                    value, ctx = compute_value(a, as_of=as_of)
                     value_cache[ck] = (value, ctx)
                 if value is None:
                     summary["skipped"] += 1

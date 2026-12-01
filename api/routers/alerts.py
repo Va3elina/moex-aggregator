@@ -31,9 +31,9 @@ from api.database import get_db
 from api.models import User, Alert, AlertEvent
 from api.models.telegram_link_token import TelegramLinkToken
 from api.routers.auth import get_current_user
-from api.billing.tiers import user_tier
-from api.billing.features import get_common_features
-from api.services.alert_quota import alerts_quota_for_role, NO_PLAN_DETAIL
+from api.services.alert_quota import (
+    alerts_quota_for_role, quota_error, intraday_allowed_for_role, tier_feature_error, NO_PLAN_DETAIL,
+)
 
 router = APIRouter(prefix="/api/alerts", tags=["alerts"])
 
@@ -554,16 +554,18 @@ def create_alert(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    quota = get_common_features(user_tier(user)).get("telegram_alerts_quota", 0)
-    if quota == 0:
-        raise HTTPException(status_code=403, detail="Алерты доступны на тарифе Basic и Pro")
-    if isinstance(quota, int):  # не None (безлимит) → проверяем лимит
-        used = db.query(Alert).filter(Alert.user_id == user.id).count()
-        if used >= quota:
-            raise HTTPException(
-                status_code=403,
-                detail=f"Достигнут лимит {quota} алертов на вашем тарифе — перейдите на Pro для безлимита",
-            )
+    # Лимит — число АКТИВНЫХ уведомлений одновременно (free 2 / Basic 20 / Pro 100).
+    active_now = db.query(Alert).filter(Alert.user_id == user.id, Alert.status == "active").count()
+    q_err = quota_error(user.role, active_now, 1)
+    if q_err:
+        raise HTTPException(status_code=403, detail=q_err)
+    # Бесплатный тариф видит позиции с задержкой в день → ранних (5м/1ч)
+    # срабатываний у него нет: молча сводим к дневному.
+    if not intraday_allowed_for_role(user.role):
+        body.timeframe = "1d"
+    f_err = tier_feature_error(user.role, body.indicator, body.metric, body.clgroup)
+    if f_err:
+        raise HTTPException(status_code=403, detail=f_err)
     err = _validate_alert_body(body)
     if err:
         raise HTTPException(status_code=422, detail=err.capitalize())
@@ -645,13 +647,14 @@ def create_alerts_batch(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    quota = get_common_features(user_tier(user)).get("telegram_alerts_quota", 0)
+    quota = alerts_quota_for_role(user.role)
     if quota == 0:
-        raise HTTPException(status_code=403, detail="Алерты доступны на тарифе Basic и Pro")
+        raise HTTPException(status_code=403, detail=NO_PLAN_DETAIL)
     existing = db.query(Alert).filter(Alert.user_id == user.id).all()
-    used = len(existing)
-    # remaining=None → безлимит (Pro). Иначе сколько ещё можно создать.
+    used = sum(1 for x in existing if x.status == "active")
+    # remaining=None → без ограничений (админ). Иначе сколько ещё можно включить.
     remaining = None if quota is None else max(0, quota - used)
+    intraday_ok = intraday_allowed_for_role(user.role)
     # Дедуп: повторный «Создать» на той же группе не плодит дубли.
     seen = {_alert_key(x.indicator, x.asset, x.clgroup, x.metric, x.op, x.threshold,
                        getattr(x, "timeframe", "1d"), getattr(x, "fund_ids", None))
@@ -664,6 +667,10 @@ def create_alerts_batch(
         err = _validate_alert_body(a)
         if err:
             errors.append(f"{a.asset}: {err}")
+            continue
+        f_err = tier_feature_error(user.role, a.indicator, a.metric, a.clgroup)
+        if f_err:
+            errors.append(f"{a.asset}: {f_err}")
             continue
         if a.indicator == "price" and not _price_alerts_allowed(user):
             errors.append(f"{a.asset}: {PRICE_ALERTS_OFF.lower()}")
@@ -681,7 +688,7 @@ def create_alerts_batch(
             skipped += 1
             continue
         if remaining is not None and created >= remaining:
-            errors.append(f"{a.asset}: достигнут лимит {quota} алертов (Pro — безлимит)")
+            errors.append(f"{a.asset}: достигнут лимит {quota} включённых уведомлений на вашем тарифе")
             continue
         new_alert = Alert(
             user_id=user.id,
@@ -689,7 +696,8 @@ def create_alerts_batch(
             metric=a.metric, clgroup=None if is_funds else a.clgroup,
             fund_ids=fund_ids_csv,
             op=a.op, threshold=a.threshold,
-            mode=a.mode, cooldown_hours=a.cooldown_hours, timeframe=a.timeframe,
+            mode=a.mode, cooldown_hours=a.cooldown_hours,
+            timeframe=a.timeframe if intraday_ok else "1d",
             source=_alert_source(a.indicator),
             channels=channels_csv,
             status="active",
@@ -728,19 +736,12 @@ def update_alert(
             # Включить можно только в пределах квоты тарифа: иначе после окончания
             # подписки (eval-loop ставит алерты на паузу, см. services/alert_quota)
             # юзер просто снял бы паузу и получал уведомления без подписки.
-            quota = alerts_quota_for_role(user.role)
-            if quota == 0:
-                raise HTTPException(status_code=403, detail=NO_PLAN_DETAIL)
-            if quota is not None:
-                active = db.query(Alert).filter(
-                    Alert.user_id == user.id, Alert.status == "active", Alert.id != a.id,
-                ).count()
-                if active >= quota:
-                    raise HTTPException(
-                        status_code=403,
-                        detail=f"На вашем тарифе можно держать включёнными {quota} уведомлений — "
-                               f"поставьте на паузу другое или перейдите на Pro",
-                    )
+            active = db.query(Alert).filter(
+                Alert.user_id == user.id, Alert.status == "active", Alert.id != a.id,
+            ).count()
+            q_err = quota_error(user.role, active, 1)
+            if q_err:
+                raise HTTPException(status_code=403, detail=q_err)
         a.status = status
         _log_alert_event(
             db, alert_id=a.id, user_id=user.id,
@@ -750,6 +751,8 @@ def update_alert(
     if timeframe is not None and timeframe != a.timeframe:
         if timeframe not in ("5m", "1h", "1d"):
             raise HTTPException(status_code=400, detail="некорректный таймфрейм")
+        if timeframe != "1d" and not intraday_allowed_for_role(user.role):
+            raise HTTPException(status_code=403, detail="Срабатывания внутри дня доступны на тарифе Basic и Pro")
         if a.indicator not in TIMEFRAME_INDICATORS:
             raise HTTPException(status_code=400, detail="для этого индикатора таймфрейм нельзя менять")
         a.timeframe = timeframe

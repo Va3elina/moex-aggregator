@@ -104,6 +104,14 @@ export function resolvePreview(a: UpsellArgs, t: T): ResolvedPreview {
             cta: t('Открыть сигналы в реальном времени'),
         };
     }
+    if (ind === 'favorites') {
+        return {
+            spec: { kind: 'favorites', header: t('Избранное') },
+            title: t('Сохраните избранное'),
+            text: t('Без аккаунта — только 2 актива и только в этом браузере.'),
+            cta: t('Зарегистрироваться бесплатно'),
+        };
+    }
     if (ind === 'alerts') {
         return {
             spec: { kind: 'alerts', header: t('Ваш график') },

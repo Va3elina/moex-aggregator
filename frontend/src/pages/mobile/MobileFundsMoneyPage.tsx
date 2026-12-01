@@ -732,7 +732,7 @@ export default function MobileFundsMoneyPage() {
                   setOptionsSheetOpen(false);
                   setFundAlertOpen(true);
                 }}
-                aria-label={alertsLocked ? 'Сигналы по фондам — доступно на тарифе Basic и Pro' : 'Создать сигнал по фондам'}
+                aria-label={alertsLocked ? 'Сигналы по фондам — доступно после регистрации' : 'Создать сигнал по фондам'}
                 style={{
                   width: '100%',
                   justifyContent: 'center',

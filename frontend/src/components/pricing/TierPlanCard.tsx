@@ -40,7 +40,7 @@ export const TIER_META: Record<string, { color: string; accentBg: string }> = {
  *
  * Одна строка = одна фича во всех карточках, в одинаковом порядке.
  * Значение per-tier: true = включено (галка), false = недоступно (серый крест),
- * строка = включено с кастомной формулировкой (20 уведомлений / Безлимит).
+ * строка = включено с кастомной формулировкой (2 / 20 / 100 активных уведомлений).
  * soon = фича заявлена, но ещё не работает: вместо галки часы, текст приглушён.
  *
  * Строки, где pro отличается от basic, карточка Pro подсвечивает сама (см.
@@ -76,7 +76,7 @@ export const CARD_FEATURES: Array<{
   { key: 'seasonality', label: 'Фильтры сезонности',          free: false, basic: true, pro: true },
   { key: 'funds',      label: 'Свой набор фондов',            free: false, basic: true, pro: true },
   { key: 'range',      label: 'Свой период сравнения',        free: false, basic: true, pro: true },
-  { key: 'alerts',     label: 'Уведомления в Telegram',       free: false, basic: '20 уведомлений в Telegram', pro: 'Безлимит уведомлений в Telegram' },
+  { key: 'alerts',     label: 'Уведомления',                  free: '2 активных уведомления', basic: '20 активных уведомлений', pro: '100 активных уведомлений' },
   { key: 'terminal',   label: 'Свой терминал с панелями индикаторов', free: false, basic: false, pro: true },
   // Расширение для браузера (гейт require_pro, см. ExtensionTokenSection): до
   // 2026-08-30 фича жила только в личном кабинете, то есть про неё узнавали

@@ -279,6 +279,59 @@ function AlertsScene({ spec, p }: { spec: SceneSpec; p: TermPalette }) {
     );
 }
 
+/* ── Избранное (окно регистрации гостя) ───────────────────────────────── */
+/* Курсор ставит звёздочку у Яндекса → появляется «Сохранено в аккаунте». */
+
+const STAR = 'M5 0 L6.2 3.6 L10 3.7 L7 6 L8.1 9.6 L5 7.5 L1.9 9.6 L3 6 L0 3.7 L3.8 3.6 Z';
+
+function FavStar({ x, y, filled, p, className }: { x: number; y: number; filled: boolean; p: TermPalette; className?: string }) {
+    return (
+        <path className={className} d={STAR} transform={`translate(${x - 5} ${y - 5})`}
+            fill={filled ? ACCENT : 'none'} stroke={filled ? ACCENT : p.muted} strokeWidth={1} strokeLinejoin="round" />
+    );
+}
+
+function FavoritesScene({ spec, p }: { spec: SceneSpec; p: TermPalette }) {
+    const rowX = CX, rowW = 260, starX = CX + rowW - 12;
+    const rows: { y: number; t: string; n: string; on: boolean; target?: boolean }[] = [
+        { y: 92, t: 'SBER', n: 'Сбербанк', on: true },
+        { y: 140, t: 'GAZP', n: 'Газпром', on: false },
+        { y: 166, t: 'YDEX', n: 'Яндекс', on: false, target: true },
+        { y: 192, t: 'LKOH', n: 'Лукойл', on: false },
+    ];
+    return (
+        <Frame p={p} css={SCENE_CSS}>
+            <defs>
+                {rows.map((r) => (
+                    <clipPath key={r.t} id={`fv-${r.t}`}><circle cx={rowX + 7} cy={r.y} r={7} /></clipPath>
+                ))}
+            </defs>
+            <text x={CX} y={47} fontSize={10} fontWeight={700} fill={p.text}>{spec.header}</text>
+            <text x={CX} y={72} fontSize={6.5} fontWeight={700} fill={p.muted} letterSpacing={0.6}>ИЗБРАННЫЕ</text>
+            <text x={CX} y={122} fontSize={6.5} fontWeight={700} fill={p.muted} letterSpacing={0.6}>ОСТАЛЬНЫЕ</text>
+            {rows.map((r) => (
+                <g key={r.t}>
+                    <image href={`/logos/sm/${r.t}.png`} x={rowX} y={r.y - 7} width={14} height={14} clipPath={`url(#fv-${r.t})`} />
+                    <text x={rowX + 20} y={r.y + 3} fontSize={8} fontWeight={700} fill={p.text}>{r.t}</text>
+                    <text x={rowX + 48} y={r.y + 3} fontSize={7.5} fill={p.muted}>{r.n}</text>
+                    <FavStar x={starX} y={r.y} filled={r.on} p={p} />
+                    {r.target && <g className="fc-on"><FavStar x={starX} y={r.y} filled p={p} /></g>}
+                    <line x1={rowX} x2={rowX + rowW} y1={r.y + 13} y2={r.y + 13} stroke={p.faint} />
+                </g>
+            ))}
+            {/* сохранено в аккаунте */}
+            <g className="fc-pop">
+                <rect x={338} y={120} width={124} height={58} rx={10} fill={p.panel} stroke={p.border} />
+                <circle cx={356} cy={140} r={8} fill={UP} />
+                <path d="M352 140 l3 3 l5 -6" fill="none" stroke="#fff" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
+                <text x={370} y={143} fontSize={7.5} fontWeight={700} fill={p.text}>В аккаунте</text>
+                <text x={348} y={166} fontSize={7} fill={p.muted}>Видно на любом устройстве</text>
+            </g>
+            <Cursor className="fc-cursor" style={{ '--cx': `${starX - 2}px`, '--cy': `${166 - 2}px` } as CSSProperties} />
+        </Frame>
+    );
+}
+
 /* ── Экспорт CSV ──────────────────────────────────────────────────────── */
 
 function CsvScene({ spec, p }: { spec: SceneSpec; p: TermPalette }) {
@@ -329,6 +382,7 @@ export default function PreviewScene({ spec, theme }: { spec: SceneSpec; theme?:
         case 'screener': return <ScreenerScene spec={spec} p={p} />;
         case 'alerts': return <AlertsScene spec={spec} p={p} />;
         case 'csv': return <CsvScene spec={spec} p={p} />;
+        case 'favorites': return <FavoritesScene spec={spec} p={p} />;
         case 'extension': return <ExtensionScene spec={spec} p={p} />;
         case 'fundpick': return <FundsPickScene spec={spec} p={p} />;
         case 'fundtrades': return <FundTradesScene spec={spec} p={p} />;

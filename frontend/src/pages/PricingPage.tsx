@@ -1511,8 +1511,8 @@ function ComparisonMatrix({ bare = false }: { bare?: boolean }) {
       title: 'Общие фичи',
       icon: Settings,
       rows: [
-        // Квоты features.py: telegram_alerts_quota 0/20/безлимит.
-        ['Уведомления в Telegram', '—', '20', 'Безлимит'],
+        // Квоты features.py: telegram_alerts_quota 2/20/100 — включённых одновременно.
+        ['Активные уведомления одновременно', '2', '20', '100'],
         // Вход в /sandbox гейтится на Pro (SandboxEntryButton).
         ['Свой терминал (рабочий стол с индикаторами)', '—', '—', 'Да'],
         // Токен расширения выдаётся только Pro (require_pro, ExtensionTokenSection).
