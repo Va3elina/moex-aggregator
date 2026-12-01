@@ -361,5 +361,10 @@
   "без суточной задержки, все срезы и фильтры, 20 активных уведомлений.": "no daily delay, all views and filters, 20 active alerts.",
   "все индикаторы, но открытые позиции и скринер сигналов с суточной задержкой, без среза по юрлицам, 2 активных уведомления (по данным с той же задержкой).": "all indicators, but open positions and the signal screener with a one-day delay, no institutions view, 2 active alerts (on the same delayed data).",
   "свой терминал, индикаторы в терминале Т-Инвестиций и 100 активных уведомлений. Подробнее —": "your own terminal, indicators in the T-Investments terminal and 100 active alerts. More —",
-  "5 мин и 1 час — на тарифе Basic и Pro. На бесплатном уведомления приходят по данным с задержкой в день.": "5 min and 1 hour are on Basic and Pro. On the free plan alerts use data delayed by a day."
+  "5 мин и 1 час — на тарифе Basic и Pro. На бесплатном уведомления приходят по данным с задержкой в день.": "5 min and 1 hour are on Basic and Pro. On the free plan alerts use data delayed by a day.",
+  "Нужно": "Required",
+  "Бесплатный аккаунт": "Free account",
+  "Сохраните избранное": "Save your favorites",
+  "Без аккаунта — только 2 актива и только в этом браузере.": "Without an account — only 2 assets, and only in this browser.",
+  "Сигнал в Telegram или на сайте, когда график дойдёт до вашего уровня.": "A signal in Telegram or on the site when the chart reaches your level."
 }

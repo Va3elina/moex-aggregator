@@ -77,7 +77,8 @@ export function arc(cx: number, cy: number, r: number, a0: number, a1: number): 
 /* ── Описание сцены (строит resolvePreview в featurePreviews.ts) ───────── */
 
 export type SceneKind =
-    | 'terminal' | 'chart' | 'screener' | 'alerts' | 'csv' | 'extension' | 'fundpick' | 'fundtrades';
+    | 'terminal' | 'chart' | 'screener' | 'alerts' | 'csv' | 'extension' | 'fundpick' | 'fundtrades'
+    | 'favorites';
 /**
  * Как выглядит индикатор в сцене 'chart' и что делает клик по закрытой функции:
  *   line — к линии добавляется вторая серия (юрлица, число трейдеров);

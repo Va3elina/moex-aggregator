@@ -21,6 +21,7 @@ import { useViewportWidth } from '../../hooks/useViewportWidth';
 import { MODAL_LAYER_Z } from '../../utils/modalHost';
 import { pricingUrlFrom } from '../../utils/purchaseSource';
 import { useAnalytics } from '../../contexts/AnalyticsContext';
+import { trackEvent } from '../../hooks/useYandexMetrica';
 import TrialOfferCard from './TrialOfferCard';
 import PreviewScene from './PreviewScene';
 import { resolvePreview, type FeaturePreviewKey } from './featurePreviews';
@@ -33,6 +34,9 @@ interface UpgradePromptProps {
     indicator?: string;          // 'open_interest', 'seasonality', etc. — по нему выбирается сцена
     /** Явная сцена, когда по indicator её не угадать (Терминал — не индикатор). */
     preview?: FeaturePreviewKey;
+    /** Гостю нужен не тариф, а бесплатный аккаунт (избранное, уведомления):
+     *  «Нужно: бесплатный аккаунт», кнопка ведёт на регистрацию. */
+    signup?: boolean;
 }
 
 interface UpgradeContextValue {
@@ -82,7 +86,7 @@ export function useUpgradePrompt(): UpgradeContextValue {
 /**
  * Закрытие — крестик на превью, клик по фону, Esc (отдельной кнопки «Закрыть» нет).
  */
-function UpgradeDialog({ tier, featureName, indicator, preview, onClose }:
+function UpgradeDialog({ tier, featureName, indicator, preview, signup, onClose }:
     UpgradePromptProps & { onClose: () => void }) {
     const { t } = useTranslation();
     const { track } = useAnalytics();
@@ -96,6 +100,19 @@ function UpgradeDialog({ tier, featureName, indicator, preview, onClose }:
         () => resolvePreview({ featureName, indicator, preview }, t),
         [featureName, indicator, preview, t],
     );
+    // Режим регистрации: гостю нужен не тариф, а аккаунт (избранное; уведомления
+    // с 2026-12-01 есть на бесплатном — 2 активных). Тот же вид окна, что у
+    // подписки, но «Нужно: бесплатный аккаунт» и кнопка — на регистрацию.
+    const signupOnly = !user && (!!signup || indicator === 'alerts');
+    const loc = useLocation();
+    const back = encodeURIComponent(loc.pathname + loc.search);
+    // Цели Метрики окна регистрации: favsignup_* (избранное) / alertsignup_*.
+    const goal = (what: 'shown' | 'register' | 'login' | 'close') => {
+        if (!signupOnly) return;
+        trackEvent(`${indicator === 'favorites' ? 'favsignup' : 'alertsignup'}_${what}`,
+            what === 'shown' ? { device: window.innerWidth < 768 ? 'mobile' : 'desktop' } : undefined);
+    };
+    const dismiss = () => { goal('close'); onClose(); };
     const currentLabel = !user ? t('Без входа')
         : user.role === 'basic' ? 'Basic'
         : user.role === 'pro' || user.role === 'admin' ? 'Pro'
@@ -104,13 +121,21 @@ function UpgradeDialog({ tier, featureName, indicator, preview, onClose }:
     // Показ окна — знаменатель конверсии «показали → перешли → купили».
     useEffect(() => {
         track('paywall_show', { tier, feature, indicator, preview: cfg.spec.kind });
+        goal('shown');
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     useEffect(() => {
-        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
+        // На фазе захвата и с остановкой: окно часто открыто ПОВЕРХ пикера
+        // (поиск актива), и ESC должен закрыть только его, а не оба.
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape') return;
+            e.stopPropagation();
+            dismiss();
+        };
+        window.addEventListener('keydown', onKey, true);
+        return () => window.removeEventListener('keydown', onKey, true);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [onClose]);
 
     const heroBtn = {
@@ -126,7 +151,7 @@ function UpgradeDialog({ tier, featureName, indicator, preview, onClose }:
     // Mobile = bottom-sheet (slide up, 100% width, rounded top). Desktop = centered modal.
     return (
         <div
-            onClick={onClose}
+            onClick={dismiss}
             style={{
                 position: 'fixed', inset: 0,
                 background: 'rgba(0,0,0,0.5)',
@@ -170,7 +195,7 @@ function UpgradeDialog({ tier, featureName, indicator, preview, onClose }:
                     }}
                 >
                     <PreviewScene spec={cfg.spec} />
-                    <button type="button" onClick={onClose} aria-label={t('Закрыть')}
+                    <button type="button" onClick={dismiss} aria-label={t('Закрыть')}
                         style={{ ...heroBtn, top: 10, right: 10 }}>
                         <X size={18} strokeWidth={2.4} />
                     </button>
@@ -186,7 +211,9 @@ function UpgradeDialog({ tier, featureName, indicator, preview, onClose }:
                         {cfg.title}
                     </h2>
                     <p style={{ color: 'var(--text-secondary, #666)', fontSize: 'var(--fs-base)', lineHeight: 1.5, margin: '0 0 16px' }}>
-                        {cfg.text}
+                        {signupOnly && indicator === 'alerts'
+                            ? t('Сигнал в Telegram или на сайте, когда график дойдёт до вашего уровня.')
+                            : cfg.text}
                     </p>
 
                     {/* Сравнение «сейчас ✕ → нужен ✓», как у TradingView: статус
@@ -209,9 +236,9 @@ function UpgradeDialog({ tier, featureName, indicator, preview, onClose }:
                             display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
                         }}>
                             <div style={{ minWidth: 0 }}>
-                                <div style={{ color: 'var(--text-muted, #999)', fontSize: 'var(--fs-xs)', marginBottom: 2 }}>{t('Нужен тариф')}</div>
+                                <div style={{ color: 'var(--text-muted, #999)', fontSize: 'var(--fs-xs)', marginBottom: 2 }}>{signupOnly ? t('Нужно') : t('Нужен тариф')}</div>
                                 <div style={{ fontWeight: 700, fontSize: 'var(--fs-base)' }}>
-                                    {tier === 'basic' ? t('Basic или Pro') : TIER_LABEL[tier]}
+                                    {signupOnly ? t('Бесплатный аккаунт') : tier === 'basic' ? t('Basic или Pro') : TIER_LABEL[tier]}
                                 </div>
                             </div>
                             <Check size={20} strokeWidth={2.6} color="var(--accent, #FF5C2B)" style={{ flexShrink: 0 }} />
@@ -219,11 +246,11 @@ function UpgradeDialog({ tier, featureName, indicator, preview, onClose }:
                     </div>
 
                     {/* Trial-оффер: TrialOfferCard сам гейтит по trial_eligible. */}
-                    <TrialOfferCard lockedTier={tier} feature={feature} />
+                    {!signupOnly && <TrialOfferCard lockedTier={tier} feature={feature} />}
 
                     <Link
-                        to={pricingUrlFrom('paywall', feature)}
-                        onClick={onClose}
+                        to={signupOnly ? `/login?mode=register&next=${back}` : pricingUrlFrom('paywall', feature)}
+                        onClick={() => { goal('register'); onClose(); }}
                         className="editorial-press"
                         style={{
                             display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -236,8 +263,14 @@ function UpgradeDialog({ tier, featureName, indicator, preview, onClose }:
                             padding: '0 16px', textAlign: 'center',
                         }}
                     >
-                        {cfg.cta}
+                        {signupOnly ? t('Зарегистрироваться бесплатно') : cfg.cta}
                     </Link>
+                    {signupOnly && (
+                        <div style={{ textAlign: 'center', marginTop: 12, fontSize: 'var(--fs-sm)', color: 'var(--text-secondary, #666)' }}>
+                            {t('Уже есть аккаунт?')}{' '}
+                            <Link to={`/login?next=${back}`} onClick={() => { goal('login'); onClose(); }} style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{t('Войти')}</Link>
+                        </div>
+                    )}
                 </div>
             </div>
         </div>
