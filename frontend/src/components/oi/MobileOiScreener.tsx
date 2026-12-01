@@ -417,7 +417,7 @@ export default function MobileOiScreener({
                   className="fm-screener-fav"
                   style={{ color: isFav ? 'var(--accent)' : 'var(--text-secondary)' }}
                 >
-                  <Star size={20} fill={isFav ? 'var(--accent)' : 'none'} strokeWidth={2} />
+                  <Star size={17} fill={isFav ? 'var(--accent)' : 'none'} strokeWidth={2} />
                 </button>
               </div>
             );
