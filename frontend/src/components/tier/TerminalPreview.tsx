@@ -68,10 +68,11 @@ const TERMINAL_CSS = `
 @keyframes fp-sgrow { 0%,65% { transform: scaleY(0); } 76%,100% { transform: scaleY(1); } }
 @keyframes fp-needle { 0%,66% { transform: rotate(-80deg); } 74% { transform: rotate(52deg); } 79%,100% { transform: rotate(38deg); } }
 @keyframes fp-row { 0%,66% { opacity: 0; transform: translateX(-8px); } 74%,100% { opacity: 1; transform: translateX(0); } }
-@media (prefers-reduced-motion: reduce) {
-  .fp-term * { animation: none !important; }
-}
 `;
+/* prefers-reduced-motion НЕ глушит анимацию намеренно (решение владельца
+   2026-12-01): в Windows флаг ставит «Эффекты анимации: выкл», и на ПК окна
+   апселла/регистрации показывали статичный кадр. Анимация мягкая, без вспышек,
+   и её всегда можно остановить кнопкой паузы (WCAG 2.2.2). */
 
 
 // Тепловая карта окна C: 6×3, зелёный/красный разной насыщенности.
