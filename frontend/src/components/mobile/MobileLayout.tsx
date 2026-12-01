@@ -3,12 +3,12 @@
  *
  * Структура:
  *   .fm-app
- *     ├── MobileTopBar         (sticky top)
+ *     ├── MobileTopBar         (sticky top, только с onBack — вторичные экраны)
  *     ├── .fm-main             (scrollable content, flex:1)
  *     │     └── {children}
  *     ├── .fm-page-actions     (FIXED bar — до 4 кнопок:
  *     │                          ★ Актив, 🕐 Время, ⚙️ Опции, ⛶ Экран)
- *     └── MobileBottomRail     (FIXED bottom — навигация по 8 индикаторам)
+ *     └── MobileBottomRail     (FIXED bottom — 4 закреплённых индикатора + «Ещё»)
  *
  * Контракт по 4 слотам:
  *   - ★ АКТИВ      — выбор инструмента (тикер). Если нет — кнопка
@@ -175,8 +175,8 @@ export default function MobileLayout({
   const indicatorVisible = pullDistance > 0 || isRefreshing;
 
   return (
-    <div className={`fm-app ${isFullscreen ? 'fullscreen' : ''}`}>
-      {!isFullscreen && <MobileTopBar onBack={onBack} />}
+    <div className={`fm-app ${isFullscreen ? 'fullscreen' : ''} ${onBack ? '' : 'no-topbar'}`}>
+      {!isFullscreen && onBack && <MobileTopBar onBack={onBack} />}
 
       {/* Top loading bar — тонкая полоска под TopBar когда страница refresh'ится.
           Indeterminate animation (как у Safari address bar при загрузке). */}

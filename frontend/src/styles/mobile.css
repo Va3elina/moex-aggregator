@@ -75,12 +75,6 @@
   color: var(--accent);
 }
 
-.fm-topbar-right {
-  display: flex;
-  gap: clamp(5px, 1.8vw, 8px);
-  align-items: center;
-}
-
 /* Back button в TopBar (на месте лого для secondary страниц).
    Inline pill с chevron + текст «Назад». */
 .fm-back-btn {
@@ -132,34 +126,6 @@
 
 .fm-icon-btn:hover { opacity: 0.7; }
 
-.fm-icon-btn.fm-plus {
-  /* PLUS height = 32 (match avatar) — два filled элемента в группе
-     одного "веса". Theme (outline) — visually отдельный класс. */
-  height: 32px;
-  background: var(--accent);
-  color: var(--text-inverse);
-  border-color: var(--text-primary);
-  font-weight: 800;
-  font-size: clamp(10px, 3vw, 12px);
-  letter-spacing: 0.04em;
-  padding: 0 clamp(8px, 3vw, 14px);
-  width: auto;
-  border-radius: 999px;
-}
-
-.fm-icon-btn.fm-avatar {
-  /* Avatar physical size 32×32 — слегка больше theme button (28px), но
-     filled accent делает её visually equal — accent fill "поглощает"
-     лишние пиксели, theme outline их выпячивает. */
-  width: 32px;
-  height: 32px;
-  background: var(--accent);
-  color: var(--text-inverse);
-  font-weight: 800;
-  font-size: var(--fs-base);
-  font-family: var(--font-body, 'Inter');
-}
-
 /* ========== Page header ========== */
 .fm-pageheader {
   display: flex;
@@ -167,6 +133,11 @@
   gap: clamp(7px, 2.4vw, 11px);
   padding: clamp(8px, 2.8vw, 12px) clamp(10px, 3.4vw, 14px) clamp(6px, 2.2vw, 10px);
   flex-shrink: 0;
+}
+
+/* Без шапки заголовок страницы — первый элемент экрана: даём ему воздух сверху. */
+.fm-app.no-topbar .fm-pageheader {
+  padding-top: clamp(12px, 3.8vw, 16px);
 }
 
 .fm-pageheader-icon {
@@ -332,6 +303,20 @@
 
 .fm-mode[aria-disabled='true'] {
   opacity: 0.55;
+}
+
+/* Без шапки полоска режимов — верх экрана: метка активного режима «висела»
+   бы на краю экрана, поэтому переносим её вниз, под подпись. */
+.fm-app.no-topbar .fm-modes {
+  margin-top: 4px;
+}
+.fm-app.no-topbar .fm-mode {
+  border-top: 0;
+  border-bottom: 3px solid transparent;
+  padding: 3px 2px 0;
+}
+.fm-app.no-topbar .fm-mode.active {
+  border-bottom-color: var(--accent);
 }
 
 /* 4–5 режимов (фонды, сезонность): мельче, длинная подпись — в две строки. */
@@ -1093,6 +1078,276 @@ button.fm-screener-th.active {
   place-items: center;
   width: 16px;
   height: 16px;
+}
+
+/* Нижняя панель-вкладки: 4 закреплённых + «Ещё», без горизонтального скролла —
+   каждая вкладка занимает равную долю ширины. */
+.fm-bottomrail--tabs {
+  overflow-x: visible;
+  justify-content: space-between;
+}
+.fm-bottomrail--tabs .fm-rail-item {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-left: 2px;
+  padding-right: 2px;
+}
+.fm-rail-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+button.fm-rail-item {
+  font: inherit;
+  font-size: clamp(9px, 2.6vw, 11px);
+  font-weight: 600;
+}
+.fm-rail-more .fm-rail-ico { position: relative; }
+.fm-rail-dot {
+  position: absolute;
+  top: -3px;
+  right: -5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 1.5px solid var(--bg-primary);
+}
+.fm-rail-item.active .fm-rail-dot {
+  background: var(--text-inverse);
+  border-color: var(--accent);
+}
+
+/* ========== Лист «Ещё» (MobileMoreSheet) ========== */
+.fm-more-sheet { max-height: 85vh; max-height: 85dvh; }
+.fm-more { padding: 6px 0 12px; }
+.fm-more a { color: inherit; text-decoration: none; }
+
+.fm-more-account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 6px 16px 10px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--text-primary);
+  border-radius: 12px;
+  background: var(--bg-secondary);
+}
+.fm-more-avatar {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--text-inverse);
+  border: 1.5px solid var(--text-primary);
+  font-weight: 800;
+  overflow: hidden;
+}
+.fm-more-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.fm-more-account-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.fm-more-account-title {
+  font-weight: 700;
+  font-size: var(--fs-base);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fm-more-account-sub { font-size: var(--fs-sm); color: var(--text-secondary); }
+.fm-more-chevron { color: var(--text-secondary); flex-shrink: 0; margin-left: auto; }
+
+.fm-more-hint {
+  margin: 0 16px 10px;
+  padding: 10px 12px;
+  border: 1.5px dashed var(--accent);
+  border-radius: 12px;
+  font-size: var(--fs-sm);
+}
+.fm-more-hint p { margin: 0 0 8px; }
+.fm-more-hint-actions { display: flex; gap: 8px; }
+.fm-more-btn {
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--text-primary);
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.fm-more-btn--primary {
+  background: var(--accent);
+  color: var(--text-inverse);
+  box-shadow: 2px 2px 0 var(--text-primary);
+}
+.fm-more-btn:active { transform: translate(1px, 1px); }
+
+.fm-more-sale {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: 8px;
+  margin: 0 16px 6px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--text-primary);
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--text-inverse) !important;
+  box-shadow: 3px 3px 0 var(--text-primary);
+}
+.fm-more-sale-title { font-weight: 800; grid-column: 1; }
+.fm-more-sale-sub { font-size: var(--fs-sm); grid-column: 1; opacity: 0.9; }
+.fm-more-sale svg { grid-column: 2; grid-row: 1 / span 2; }
+.fm-more-plus {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--text-inverse);
+  border: 1.5px solid var(--text-primary);
+}
+
+.fm-more-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px 6px;
+  font-size: var(--fs-xs, 11px);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+.fm-more-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.fm-more-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0 16px;
+}
+.fm-more-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 2px 8px;
+  font: inherit;
+  font-size: clamp(10px, 2.8vw, 12px);
+  font-weight: 600;
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  border: 1.5px solid color-mix(in srgb, var(--text-primary) 20%, transparent);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.fm-more-tile.active {
+  background: var(--accent);
+  color: var(--text-inverse);
+  border-color: var(--text-primary);
+  box-shadow: 2px 2px 0 var(--text-primary);
+}
+.fm-more-tile-pin {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  color: var(--text-secondary);
+}
+.fm-more-tile.active .fm-more-tile-pin { color: var(--text-inverse); }
+
+.fm-more-list { display: flex; flex-direction: column; padding: 6px 0 4px; }
+.fm-more-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 16px;
+  font: inherit;
+  font-size: var(--fs-base);
+  color: var(--text-primary);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--text-primary) 10%, transparent);
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
+}
+.fm-more-list .fm-more-row:last-child { border-bottom: 0; }
+.fm-more > .fm-more-row { border-bottom: 0; }
+.fm-more-row.is-muted { opacity: 0.45; }
+.fm-more-row input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+.fm-more-row-label { flex: 1; min-width: 0; font-weight: 600; }
+.fm-more-badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--text-inverse);
+  font-size: 11px;
+  font-weight: 800;
+}
+.fm-more-arrow {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  border: 1.5px solid var(--text-primary);
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.fm-more-arrow:disabled { opacity: 0.3; cursor: default; }
+.fm-more-seg {
+  display: inline-flex;
+  border: 1.5px solid var(--text-primary);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.fm-more-seg button {
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  padding: 5px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.fm-more-seg button.on { background: var(--text-primary); color: var(--bg-primary); }
+.fm-more-note {
+  margin: 4px 16px 4px;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
 }
 
 /* ========== Chips ==========
