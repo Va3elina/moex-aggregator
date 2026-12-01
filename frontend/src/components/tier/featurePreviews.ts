@@ -107,8 +107,8 @@ export function resolvePreview(a: UpsellArgs, t: T): ResolvedPreview {
     if (ind === 'favorites') {
         return {
             spec: { kind: 'favorites', header: t('Избранное') },
-            title: t('Всё важное — при себе'),
-            text: t('Избранное сохранится в аккаунте и будет с вами на любом устройстве.'),
+            title: t('Всё важное при себе'),
+            text: t('Отмечайте нужные активы звёздочкой, и они всегда будут наверху списка.'),
             cta: t('Зарегистрироваться бесплатно'),
         };
     }

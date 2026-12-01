@@ -280,17 +280,20 @@ function AlertsScene({ spec, p }: { spec: SceneSpec; p: TermPalette }) {
 }
 
 /* ── Избранное (окно регистрации гостя) ───────────────────────────────── */
-/* Идея «всё важное при себе»: на «ноутбуке» курсор ставит звёздочку Яндексу →
-   линия синхронизации → тот же актив появляется в избранном на телефоне.
-   Крупный шрифт (≈11–13 px в окне), яркие акценты. */
+/* Идея «всё важное при себе» = фокус на своих активах: в списке из 6 активов
+   курсор ставит звёздочку Яндексу внизу, и строка поднимается наверх, в
+   «Избранные»; остальные сдвигаются вниз. Крупный шрифт, яркие акценты. */
+
+const ROW = 26;            // шаг строки
+const FAV_RISE = 5 * ROW;  // на сколько поднимается Яндекс (с 6-й позиции под Сбер)
 
 const FAV_CSS = `
-.fp-sc .fv-draw { stroke-dasharray: 1; stroke-dashoffset: 0; animation-name: fv-draw; animation-timing-function: ease-out; }
-@keyframes fv-draw { 0%,33% { stroke-dashoffset: 1; opacity: 1; } 50%,90% { stroke-dashoffset: 0; opacity: 1; } 96%,100% { stroke-dashoffset: 0; opacity: 0; } }
-.fp-sc .fv-new { animation-name: fv-new; }
-@keyframes fv-new { 0%,50% { opacity: 0; transform: translateY(-6px); } 56%,92% { opacity: 1; transform: none; } 97%,100% { opacity: 0; transform: none; } }
-.fp-sc .fv-chip { transform-box: fill-box; transform-origin: 50% 50%; animation-name: fv-chip; }
-@keyframes fv-chip { 0%,58% { opacity: 0; transform: scale(.6); } 64% { opacity: 1; transform: scale(1.06); } 68%,92% { opacity: 1; transform: none; } 97%,100% { opacity: 0; } }
+.fp-sc .fv-loop { animation-name: fv-loop; }
+@keyframes fv-loop { 0% { opacity: 0; } 4%,92% { opacity: 1; } 97%,100% { opacity: 0; } }
+.fp-sc .fv-up { animation-name: fv-up; }
+@keyframes fv-up { 0%,36% { transform: translateY(0); } 52%,100% { transform: translateY(-${FAV_RISE}px); } }
+.fp-sc .fv-down { animation-name: fv-down; }
+@keyframes fv-down { 0%,38% { transform: translateY(0); } 52%,100% { transform: translateY(${ROW}px); } }
 `;
 
 const STAR = 'M5 0 L6.2 3.6 L10 3.7 L7 6 L8.1 9.6 L5 7.5 L1.9 9.6 L3 6 L0 3.7 L3.8 3.6 Z';
@@ -304,77 +307,59 @@ function FavStar({ x, y, size = 15, filled, p }: { x: number; y: number; size?: 
     );
 }
 
-function FavLogo({ id, t, x, y, r }: { id: string; t: string; x: number; y: number; r: number }) {
+function FavRow({ y, t, n, ch, on, p }: { y: number; t: string; n: string; ch: number; on: boolean; p: TermPalette }) {
+    const L = 52, starX = 382;
     return (
         <>
-            <clipPath id={id}><circle cx={x} cy={y} r={r} /></clipPath>
-            <image href={`/logos/sm/${t}.png`} x={x - r} y={y - r} width={r * 2} height={r * 2} clipPath={`url(#${id})`} />
+            <clipPath id={`fvl-${t}`}><circle cx={L + 10} cy={y} r={10} /></clipPath>
+            <image href={`/logos/sm/${t}.png`} x={L} y={y - 10} width={20} height={20} clipPath={`url(#fvl-${t})`} />
+            <text x={L + 28} y={y + 4} fontSize={12} fontWeight={800} fill={p.text}>{t}</text>
+            <text x={L + 72} y={y + 4} fontSize={11} fill={p.muted}>{n}</text>
+            <text x={starX - 22} y={y + 4} fontSize={11} fontWeight={700} textAnchor="end" fill={ch >= 0 ? UP : DOWN}>
+                {`${ch >= 0 ? '+' : '−'}${Math.abs(ch).toFixed(1).replace('.', ',')}%`}
+            </text>
+            <FavStar x={starX} y={y} filled={on} p={p} />
         </>
     );
 }
 
-function FavoritesScene({ spec, p }: { spec: SceneSpec; p: TermPalette }) {
-    // «Ноутбук» — левая часть панели Frame; «телефон» — справа, уходит за низ.
-    const L = 52, starX = 262;
-    const rows = [
-        { y: 88, t: 'SBER', n: 'Сбербанк', on: true },
-        { y: 122, t: 'GAZP', n: 'Газпром', on: true },
-        { y: 156, t: 'YDEX', n: 'Яндекс', on: false, target: true },
-        { y: 190, t: 'LKOH', n: 'Лукойл', on: false },
+function FavoritesScene({ p }: { spec: SceneSpec; p: TermPalette }) {
+    const L = 52, R = 396, starX = 382;
+    const top = 76;                    // 1-я строка «Избранных»
+    const allLabelY = top + ROW + 2;   // подпись «Все активы» (до подъёма)
+    const first = top + ROW * 2;       // 1-я строка «Всех активов»
+    const rest = [
+        { t: 'GAZP', n: 'Газпром', ch: -0.8 },
+        { t: 'LKOH', n: 'Лукойл', ch: 0.4 },
+        { t: 'ROSN', n: 'Роснефть', ch: -1.1 },
+        { t: 'NVTK', n: 'Новатэк', ch: 2.3 },
     ];
-    const PX = 316, PW = 104; // правый верх (x>400, y<56) — под крестик окна
-    const phoneRows = [
-        { y: 98, t: 'SBER' },
-        { y: 126, t: 'GAZP' },
-    ];
+    const ydexY = first + ROW * rest.length;
     return (
         <Frame p={p} css={SCENE_CSS + FAV_CSS}>
-            {/* ноутбук: список избранного */}
-            <FavStar x={L + 6} y={50} size={14} filled p={p} />
-            <text x={L + 20} y={55} fontSize={13} fontWeight={800} fill={p.text}>{spec.header}</text>
-            {rows.map((r) => (
-                <g key={r.t}>
-                    {r.target && (
-                        <g className="fc-on">
-                            <rect x={L - 8} y={r.y - 15} width={starX - L + 24} height={30} rx={8} fill={ACCENT} fillOpacity={0.12} />
-                        </g>
-                    )}
-                    <FavLogo id={`fvl-${r.t}`} t={r.t} x={L + 10} y={r.y} r={10} />
-                    <text x={L + 28} y={r.y + 4} fontSize={12} fontWeight={800} fill={p.text}>{r.t}</text>
-                    <text x={L + 72} y={r.y + 4} fontSize={11} fill={p.muted}>{r.n}</text>
-                    <FavStar x={starX} y={r.y} filled={r.on} p={p} />
-                    {r.target && <g className="fc-on"><FavStar x={starX} y={r.y} filled p={p} /></g>}
-                    {!r.target && r.y < 190 && <line x1={L - 4} x2={starX + 12} y1={r.y + 17} y2={r.y + 17} stroke={p.faint} />}
+            <g className="fv-loop">
+                <text x={L} y={54} fontSize={8} fontWeight={800} fill={p.muted} letterSpacing={0.8}>ИЗБРАННЫЕ</text>
+                <FavRow y={top} t="SBER" n="Сбербанк" ch={1.2} on p={p} />
+
+                {/* подпись и строки ниже — сдвигаются на строку вниз */}
+                <g className="fv-down">
+                    <line x1={L - 4} x2={R} y1={allLabelY - 12} y2={allLabelY - 12} stroke={p.faint} />
+                    <text x={L} y={allLabelY + 4} fontSize={8} fontWeight={800} fill={p.muted} letterSpacing={0.8}>ВСЕ АКТИВЫ</text>
+                    {rest.map((r, i) => (
+                        <FavRow key={r.t} y={first + ROW * i} t={r.t} n={r.n} ch={r.ch} on={false} p={p} />
+                    ))}
                 </g>
-            ))}
 
-            {/* синхронизация: звёздочка → телефон */}
-            <path className="fv-draw" pathLength={1} d={`M${starX + 12} 150 C 286 118, 296 112, ${PX - 2} 146`}
-                fill="none" stroke={ACCENT} strokeWidth={2.2} strokeLinecap="round" />
-
-            {/* телефон */}
-            <rect x={PX} y={36} width={PW} height={240} rx={18} fill={p.panel} stroke={p.text} strokeWidth={2.5} />
-            <rect x={PX + PW / 2 - 16} y={43} width={32} height={5} rx={2.5} fill={p.text} />
-            <text x={PX + 14} y={72} fontSize={11} fontWeight={800} fill={p.text}>{spec.header}</text>
-            {phoneRows.map((r) => (
-                <g key={r.t}>
-                    <FavLogo id={`fvp-${r.t}`} t={r.t} x={PX + 22} y={r.y} r={8} />
-                    <text x={PX + 36} y={r.y + 4} fontSize={11} fontWeight={800} fill={p.text}>{r.t}</text>
+                {/* Яндекс: звёздочка → поднимается под Сбер */}
+                <g className="fv-up">
+                    <g className="fc-on">
+                        <rect x={L - 8} y={ydexY - 13} width={R - L + 12} height={26} rx={8} fill={ACCENT} fillOpacity={0.13} />
+                    </g>
+                    <FavRow y={ydexY} t="YDEX" n="Яндекс" ch={3.1} on={false} p={p} />
+                    <g className="fc-on"><FavStar x={starX} y={ydexY} filled p={p} /></g>
                 </g>
-            ))}
-            <g className="fv-new">
-                <rect x={PX + 6} y={140} width={PW - 12} height={26} rx={7} fill={ACCENT} fillOpacity={0.14} />
-                <FavLogo id="fvp-YDEX" t="YDEX" x={PX + 22} y={153} r={8} />
-                <text x={PX + 36} y={157} fontSize={11} fontWeight={800} fill={p.text}>YDEX</text>
-                <FavStar x={PX + PW - 20} y={153} size={12} filled p={p} />
             </g>
-            <g className="fv-chip">
-                <rect x={PX + 6} y={184} width={PW - 12} height={24} rx={12} fill={UP} />
-                <path d={`M${PX + 16} 196 l3.5 3.5 l6 -7`} fill="none" stroke="#fff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-                <text x={PX + 30} y={200} fontSize={9.5} fontWeight={800} fill="#fff">В аккаунте</text>
-            </g>
-
-            <Cursor className="fc-cursor" style={{ '--cx': `${starX - 3}px`, '--cy': `${156 - 3}px` } as CSSProperties} />
+            <Cursor className="fc-cursor" style={{ '--cx': `${starX - 3}px`, '--cy': `${ydexY - 3}px` } as CSSProperties} />
         </Frame>
     );
 }
