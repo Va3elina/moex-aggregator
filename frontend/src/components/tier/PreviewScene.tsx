@@ -9,8 +9,8 @@
  * Какая сцена для какого замка — решает resolvePreview (featurePreviews.ts).
  *
  * Всё — inline-SVG + CSS-анимация: ноль веса, резко на ретине. Базовые стили =
- * финальный кадр, keyframes ведут к нему, поэтому при prefers-reduced-motion
- * виден готовый результат. Петля 10 с, у Терминала своя (12 с).
+ * финальный кадр, keyframes ведут к нему (анимация идёт и при
+ * prefers-reduced-motion — см. previewParts; остановить — кнопкой паузы). Петля 10 с, у Терминала своя (12 с).
  */
 import type { CSSProperties } from 'react';
 import TerminalPreview from './TerminalPreview';

@@ -5,15 +5,16 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { TermPalette } from './previewKit';
 
-/** Общее для всех сцен (кроме Терминала): длительность петли, пауза, reduced-motion. */
+/** Общее для всех сцен (кроме Терминала): длительность петли, пауза. */
 const BASE_CSS = `
 .fp-sc { display:block; width:100%; height:auto; }
 .fp-sc * { animation-duration: 10s; animation-iteration-count: infinite; animation-timing-function: cubic-bezier(.4,0,.2,1); }
 .fp-paused .fp-sc * { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) {
-  .fp-sc * { animation: none !important; }
-}
 `;
+/* prefers-reduced-motion НЕ глушит анимацию намеренно (решение владельца
+   2026-12-01): в Windows флаг ставит «Эффекты анимации: выкл», и на ПК окна
+   апселла/регистрации показывали статичный кадр. Анимация мягкая, без вспышек,
+   и её всегда можно остановить кнопкой паузы (WCAG 2.2.2). */
 
 /**
  * Холст сцены 480×250: «экран» начинается в (34, 26) и уходит за правый/нижний
