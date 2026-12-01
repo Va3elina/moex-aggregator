@@ -58,7 +58,9 @@ def _series(sec: str, mode: str):
 def front_ticker(sec: str, switches: list, day: dt.date) -> str:
     """Тикер ближнего контракта, как в шапке экспорта сайта (DRZ6); нет данных — код инструмента."""
     to = (switches[-1] or {}).get("to") if switches else None
-    if not to or to[-1] not in MONTH_CODE:
+    # год дописываем только серии датированного контракта: 2 буквы + месяц ('DRZ'). У вечных (USDRUBF, SBERF)
+    # последняя F — не январь: без проверки длины выходило USDRUBF7
+    if not to or len(to) != 3 or to[-1] not in MONTH_CODE:
         return sec
     m = MONTH_CODE.index(to[-1]) + 1
     year = day.year + (1 if m < day.month else 0)

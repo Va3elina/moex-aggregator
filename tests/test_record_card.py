@@ -22,6 +22,9 @@ def test_front_ticker_like_site_header():
     assert rc.front_ticker("DR", sw, dt.date(2026, 11, 18)) == "DRZ6"
     assert rc.front_ticker("DR", [{"to": "DRH"}], dt.date(2026, 12, 20)) == "DRH7"   # март — уже следующего года
     assert rc.front_ticker("DR", [], dt.date(2026, 11, 18)) == "DR"
+    # вечный фьючерс: F на конце — не январь, год не дописываем
+    assert rc.front_ticker("USDRUBF", [{"to": "USDRUBF"}], dt.date(2026, 12, 1)) == "USDRUBF"
+    assert rc.front_ticker("GAZPF", [{"to": "GAZPF"}], dt.date(2026, 6, 1)) == "GAZPF"
 
 
 def test_period_follows_prior_higher_point(monkeypatch):
