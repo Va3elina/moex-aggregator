@@ -425,16 +425,20 @@
    на всю высоту). */
 .fm-screener-grid {
   display: grid;
+  /* Комета · Доля · Сила · ★ стоят на РАВНОМ расстоянии: ширина колонок
+     «Доли» и «Силы» одинаковая и почти по содержимому («82%», «4,5×»),
+     ★ — по размеру иконки, отступ между всеми колонками общий. Раньше
+     колонки были разной ширины и с запасом — промежутки на глаз гуляли. */
   grid-template-columns:
     clamp(22px, 7vw, 28px)
     clamp(62px, 23vw, 100px)
     minmax(0, 1fr)
-    clamp(38px, 11.5vw, 46px)
-    clamp(40px, 12.5vw, 50px)
-    clamp(32px, 10vw, 40px);
-  column-gap: clamp(4px, 1.6vw, 8px);
+    clamp(27px, 8vw, 34px)
+    clamp(30px, 9vw, 38px)
+    18px;
+  column-gap: clamp(8px, 3vw, 12px);
   align-items: center;
-  padding: 0 2px 0 clamp(10px, 3.4vw, 14px);
+  padding: 0 clamp(10px, 3.4vw, 14px);
 }
 
 /* Кнопкам ленты снимаем глобальный «тач-минимум» 44×44 (index.css,
@@ -585,6 +589,15 @@ button.fm-screener-th.active {
   padding: 0;
   cursor: pointer;
   line-height: 0;
+  position: relative;
+}
+
+/* Колонка ★ узкая (по иконке), а зона нажатия — шире: на всю высоту строки
+   и по 10px в стороны, чтобы попадать пальцем, не открывая график. */
+.fm-screener-fav::after {
+  content: '';
+  position: absolute;
+  inset: 0 -10px;
 }
 
 .fm-screener-state {
