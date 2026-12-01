@@ -170,7 +170,7 @@ const num = (v: number | null): number => v ?? 0;
 // уровня ОИ в алерте по «+» на правой оси. Зеркалит OpenInterestPage.OI_LEG_LABEL.
 const OI_LEG_LABEL: Record<'net' | 'long' | 'short' | 'oi' | 'npart', string> = {
   net: 'чистая позиция', long: 'длинные позиции', short: 'короткие позиции',
-  oi: 'открытый интерес', npart: 'число участников',
+  oi: 'открытый интерес', npart: 'число трейдеров',
 };
 
 // Метрики алерта ОИ для CreateAlertModal: цена + УРОВЕНЬ ОИ (нога+группа, как на
@@ -185,18 +185,6 @@ const OI_ALERT_METRICS: AlertMetricOption[] = [
       { value: 'cross_down', label: '↓ Пересечение (сверху вниз)' },
     ],
     hint: 'Сработает, когда цена фьючерса пересечёт заданный уровень. У ликвидных контрактов проверка каждые несколько минут, у остальных — раз в день после закрытия.',
-  },
-  {
-    key: 'move_fiz', label: 'Резкое движение позиции — физлица',
-    indicator: 'oi_move', metric: 'atr', clgroup: 'FIZ', unit: '×', defaultThreshold: 3,
-    ops: [{ value: 'gt', label: 'превысит' }],
-    hint: 'Сработает, когда чистая позиция физлиц изменится за день во столько-то раз резче обычного (ATR за 14 дней). 2× — заметно, 3× — сильно, 5× — экстремально. Обновляется раз в день.',
-  },
-  {
-    key: 'move_yur', label: 'Резкое движение позиции — юрлица',
-    indicator: 'oi_move', metric: 'atr', clgroup: 'YUR', unit: '×', defaultThreshold: 3,
-    ops: [{ value: 'gt', label: 'превысит' }],
-    hint: 'Сработает, когда чистая позиция юрлиц изменится за день во столько-то раз резче обычного (ATR за 14 дней). Обновляется раз в день.',
   },
 ];
 
@@ -522,13 +510,13 @@ export default function EmbedOpenInterest({ initialInstrument }: { initialInstru
     return primaryLeg;
   }, [displayMode, primaryLeg]);
   const oiLegLabel = OI_LEG_LABEL[oiLeg];
-  const oiLegUnit = oiLeg === 'npart' ? 'участников' : 'контрактов';
+  const oiLegUnit = oiLeg === 'npart' ? 'трейдеров' : 'контрактов';
 
   // Реестр метрик с динамическим oi_level (нога+группа = как на правой оси), как на
   // сайте: цена, УРОВЕНЬ ОИ, затем резкое движение физ/юр.
   const oiAlertMetrics = useMemo<AlertMetricOption[]>(() => {
     const oiLevel: AlertMetricOption = {
-      key: 'oi_level', label: `Открытый интерес — ${oiLegLabel}`,
+      key: 'oi_level', label: `Открытые позиции — ${oiLegLabel}`,
       indicator: 'oi_level', metric: oiLeg, clgroup, unit: '',
       ops: [
         { value: 'cross', label: 'Пересечение (в любую сторону)' },
@@ -538,9 +526,8 @@ export default function EmbedOpenInterest({ initialInstrument }: { initialInstru
       hint: `Сработает, когда «${oiLegLabel}» (${clgroup === 'FIZ' ? 'физлица' : 'юрлица'}) пересечёт заданный уровень. Величина — та, что показана на правой оси графика.`,
     };
     // OI_ALERT_METRICS[0] — алерт по цене: только в незамедленной версии.
-    return livePrices
-      ? [OI_ALERT_METRICS[0], oiLevel, ...OI_ALERT_METRICS.slice(1)]
-      : [oiLevel, ...OI_ALERT_METRICS.slice(1)];
+    // Только то, что на графике: цена + уровень открытых позиций (как на сайте).
+    return livePrices ? [OI_ALERT_METRICS[0], oiLevel] : [oiLevel];
   }, [clgroup, oiLeg, oiLegLabel, livePrices]);
 
   // §OI-3: клик по «+» у оси → модалка с префиллом (метрика по оси + уровень +
