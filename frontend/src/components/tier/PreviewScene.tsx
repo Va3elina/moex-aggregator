@@ -280,54 +280,101 @@ function AlertsScene({ spec, p }: { spec: SceneSpec; p: TermPalette }) {
 }
 
 /* ── Избранное (окно регистрации гостя) ───────────────────────────────── */
-/* Курсор ставит звёздочку у Яндекса → появляется «Сохранено в аккаунте». */
+/* Идея «всё важное при себе»: на «ноутбуке» курсор ставит звёздочку Яндексу →
+   линия синхронизации → тот же актив появляется в избранном на телефоне.
+   Крупный шрифт (≈11–13 px в окне), яркие акценты. */
+
+const FAV_CSS = `
+.fp-sc .fv-draw { stroke-dasharray: 1; stroke-dashoffset: 0; animation-name: fv-draw; animation-timing-function: ease-out; }
+@keyframes fv-draw { 0%,33% { stroke-dashoffset: 1; opacity: 1; } 50%,90% { stroke-dashoffset: 0; opacity: 1; } 96%,100% { stroke-dashoffset: 0; opacity: 0; } }
+.fp-sc .fv-new { animation-name: fv-new; }
+@keyframes fv-new { 0%,50% { opacity: 0; transform: translateY(-6px); } 56%,92% { opacity: 1; transform: none; } 97%,100% { opacity: 0; transform: none; } }
+.fp-sc .fv-chip { transform-box: fill-box; transform-origin: 50% 50%; animation-name: fv-chip; }
+@keyframes fv-chip { 0%,58% { opacity: 0; transform: scale(.6); } 64% { opacity: 1; transform: scale(1.06); } 68%,92% { opacity: 1; transform: none; } 97%,100% { opacity: 0; } }
+`;
 
 const STAR = 'M5 0 L6.2 3.6 L10 3.7 L7 6 L8.1 9.6 L5 7.5 L1.9 9.6 L3 6 L0 3.7 L3.8 3.6 Z';
 
-function FavStar({ x, y, filled, p, className }: { x: number; y: number; filled: boolean; p: TermPalette; className?: string }) {
+function FavStar({ x, y, size = 15, filled, p }: { x: number; y: number; size?: number; filled: boolean; p: TermPalette }) {
+    const k = size / 10;
     return (
-        <path className={className} d={STAR} transform={`translate(${x - 5} ${y - 5})`}
-            fill={filled ? ACCENT : 'none'} stroke={filled ? ACCENT : p.muted} strokeWidth={1} strokeLinejoin="round" />
+        <path d={STAR} transform={`translate(${x - size / 2} ${y - size / 2}) scale(${k})`}
+            fill={filled ? ACCENT : 'none'} stroke={filled ? ACCENT : p.muted}
+            strokeWidth={1.3 / k} strokeLinejoin="round" />
+    );
+}
+
+function FavLogo({ id, t, x, y, r }: { id: string; t: string; x: number; y: number; r: number }) {
+    return (
+        <>
+            <clipPath id={id}><circle cx={x} cy={y} r={r} /></clipPath>
+            <image href={`/logos/sm/${t}.png`} x={x - r} y={y - r} width={r * 2} height={r * 2} clipPath={`url(#${id})`} />
+        </>
     );
 }
 
 function FavoritesScene({ spec, p }: { spec: SceneSpec; p: TermPalette }) {
-    const rowX = CX, rowW = 260, starX = CX + rowW - 12;
-    const rows: { y: number; t: string; n: string; on: boolean; target?: boolean }[] = [
-        { y: 92, t: 'SBER', n: 'Сбербанк', on: true },
-        { y: 140, t: 'GAZP', n: 'Газпром', on: false },
-        { y: 166, t: 'YDEX', n: 'Яндекс', on: false, target: true },
-        { y: 192, t: 'LKOH', n: 'Лукойл', on: false },
+    // «Ноутбук» — левая часть панели Frame; «телефон» — справа, уходит за низ.
+    const L = 52, starX = 262;
+    const rows = [
+        { y: 88, t: 'SBER', n: 'Сбербанк', on: true },
+        { y: 122, t: 'GAZP', n: 'Газпром', on: true },
+        { y: 156, t: 'YDEX', n: 'Яндекс', on: false, target: true },
+        { y: 190, t: 'LKOH', n: 'Лукойл', on: false },
+    ];
+    const PX = 316, PW = 104; // правый верх (x>400, y<56) — под крестик окна
+    const phoneRows = [
+        { y: 98, t: 'SBER' },
+        { y: 126, t: 'GAZP' },
     ];
     return (
-        <Frame p={p} css={SCENE_CSS}>
-            <defs>
-                {rows.map((r) => (
-                    <clipPath key={r.t} id={`fv-${r.t}`}><circle cx={rowX + 7} cy={r.y} r={7} /></clipPath>
-                ))}
-            </defs>
-            <text x={CX} y={47} fontSize={10} fontWeight={700} fill={p.text}>{spec.header}</text>
-            <text x={CX} y={72} fontSize={6.5} fontWeight={700} fill={p.muted} letterSpacing={0.6}>ИЗБРАННЫЕ</text>
-            <text x={CX} y={122} fontSize={6.5} fontWeight={700} fill={p.muted} letterSpacing={0.6}>ОСТАЛЬНЫЕ</text>
+        <Frame p={p} css={SCENE_CSS + FAV_CSS}>
+            {/* ноутбук: список избранного */}
+            <FavStar x={L + 6} y={50} size={14} filled p={p} />
+            <text x={L + 20} y={55} fontSize={13} fontWeight={800} fill={p.text}>{spec.header}</text>
             {rows.map((r) => (
                 <g key={r.t}>
-                    <image href={`/logos/sm/${r.t}.png`} x={rowX} y={r.y - 7} width={14} height={14} clipPath={`url(#fv-${r.t})`} />
-                    <text x={rowX + 20} y={r.y + 3} fontSize={8} fontWeight={700} fill={p.text}>{r.t}</text>
-                    <text x={rowX + 48} y={r.y + 3} fontSize={7.5} fill={p.muted}>{r.n}</text>
+                    {r.target && (
+                        <g className="fc-on">
+                            <rect x={L - 8} y={r.y - 15} width={starX - L + 24} height={30} rx={8} fill={ACCENT} fillOpacity={0.12} />
+                        </g>
+                    )}
+                    <FavLogo id={`fvl-${r.t}`} t={r.t} x={L + 10} y={r.y} r={10} />
+                    <text x={L + 28} y={r.y + 4} fontSize={12} fontWeight={800} fill={p.text}>{r.t}</text>
+                    <text x={L + 72} y={r.y + 4} fontSize={11} fill={p.muted}>{r.n}</text>
                     <FavStar x={starX} y={r.y} filled={r.on} p={p} />
                     {r.target && <g className="fc-on"><FavStar x={starX} y={r.y} filled p={p} /></g>}
-                    <line x1={rowX} x2={rowX + rowW} y1={r.y + 13} y2={r.y + 13} stroke={p.faint} />
+                    {!r.target && r.y < 190 && <line x1={L - 4} x2={starX + 12} y1={r.y + 17} y2={r.y + 17} stroke={p.faint} />}
                 </g>
             ))}
-            {/* сохранено в аккаунте */}
-            <g className="fc-pop">
-                <rect x={338} y={120} width={124} height={58} rx={10} fill={p.panel} stroke={p.border} />
-                <circle cx={356} cy={140} r={8} fill={UP} />
-                <path d="M352 140 l3 3 l5 -6" fill="none" stroke="#fff" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
-                <text x={370} y={143} fontSize={7.5} fontWeight={700} fill={p.text}>В аккаунте</text>
-                <text x={348} y={166} fontSize={7} fill={p.muted}>Видно на любом устройстве</text>
+
+            {/* синхронизация: звёздочка → телефон */}
+            <path className="fv-draw" pathLength={1} d={`M${starX + 12} 150 C 286 118, 296 112, ${PX - 2} 146`}
+                fill="none" stroke={ACCENT} strokeWidth={2.2} strokeLinecap="round" />
+
+            {/* телефон */}
+            <rect x={PX} y={36} width={PW} height={240} rx={18} fill={p.panel} stroke={p.text} strokeWidth={2.5} />
+            <rect x={PX + PW / 2 - 16} y={43} width={32} height={5} rx={2.5} fill={p.text} />
+            <text x={PX + 14} y={72} fontSize={11} fontWeight={800} fill={p.text}>{spec.header}</text>
+            {phoneRows.map((r) => (
+                <g key={r.t}>
+                    <FavLogo id={`fvp-${r.t}`} t={r.t} x={PX + 22} y={r.y} r={8} />
+                    <text x={PX + 36} y={r.y + 4} fontSize={11} fontWeight={800} fill={p.text}>{r.t}</text>
+                </g>
+            ))}
+            <g className="fv-new">
+                <rect x={PX + 6} y={140} width={PW - 12} height={26} rx={7} fill={ACCENT} fillOpacity={0.14} />
+                <FavLogo id="fvp-YDEX" t="YDEX" x={PX + 22} y={153} r={8} />
+                <text x={PX + 36} y={157} fontSize={11} fontWeight={800} fill={p.text}>YDEX</text>
+                <FavStar x={PX + PW - 20} y={153} size={12} filled p={p} />
             </g>
-            <Cursor className="fc-cursor" style={{ '--cx': `${starX - 2}px`, '--cy': `${166 - 2}px` } as CSSProperties} />
+            <g className="fv-chip">
+                <rect x={PX + 6} y={184} width={PW - 12} height={24} rx={12} fill={UP} />
+                <path d={`M${PX + 16} 196 l3.5 3.5 l6 -7`} fill="none" stroke="#fff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                <text x={PX + 30} y={200} fontSize={9.5} fontWeight={800} fill="#fff">В аккаунте</text>
+            </g>
+
+            <Cursor className="fc-cursor" style={{ '--cx': `${starX - 3}px`, '--cy': `${156 - 3}px` } as CSSProperties} />
         </Frame>
     );
 }
