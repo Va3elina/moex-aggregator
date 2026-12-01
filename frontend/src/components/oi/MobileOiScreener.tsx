@@ -35,10 +35,11 @@ import { useRealtimeData } from '../../hooks/useRealtimeData';
 import { requestFavoriteAdd } from '../../utils/favoritesSignupNudge';
 import {
   GROUP_OPTIONS, FAVORITES_KEY,
-  fmtRatio, pluralAssets, sideShare, isStrengthAccent, readFavorites,
+  pluralAssets, sideShare, isStrengthAccent, readFavorites,
   filterSortScreenerRows, sharpRatioRange, screenerSignalLabel,
   type ScreenerClgroup, type ScreenerSortKey, type ScreenerSortDir,
 } from './screenerShared';
+import RatioNum from './RatioNum';
 
 /** Имя актива: растворяется у правого края, только если реально обрезано
  *  (замер по факту, пересчёт на ресайз) — тот же приём, что FadedAssetName на ПК. */
@@ -404,7 +405,7 @@ export default function MobileOiScreener({
                     <span style={{ color: 'var(--text-muted)' }}>—</span>
                   ) : (
                     <span style={{ color: isStrengthAccent(r.ratio) ? 'var(--text-primary)' : 'var(--text-muted)' }}>
-                      {fmtRatio(r.ratio)}
+                      <RatioNum r={r.ratio} />
                     </span>
                   )}
                 </div>
