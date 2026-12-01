@@ -57,32 +57,13 @@ type Period = '1w' | '1m' | '6m' | '1y' | '5y' | 'all';
 // i18n: функция, а не константа — t() должен считаться в рендере.
 const oiLegLabelOf = (leg: 'net' | 'long' | 'short' | 'oi' | 'npart'): string => ({
   net: tt('чистая позиция'), long: tt('длинные позиции'), short: tt('короткие позиции'),
-  oi: tt('открытый интерес'), npart: tt('число участников'),
+  oi: tt('открытый интерес'), npart: tt('число трейдеров'),
 })[leg];
 
-// Метрики алертов для «Открытого интереса»: цена (TradingView-стиль: пересечение/
-// больше/меньше) + наши аномалии по резкому движению (ATR ×N). Общий список для
-// кнопки-колокола и для «+» на графике. Цена — первой (дефолт при клике «+»).
-// Направление рекорда для oi_extreme. «Любой» (new_extreme) закрывает случай,
-// когда неважно, в какую сторону пробило: сработает и на новом максимуме, и на
-// новом минимуме перекоса. Бэк (compute_value) сам определит фактическую сторону.
-const extremeOps = () => [
-  { value: 'new_high', label: tt('новый максимум (лонг-рекорд)') },
-  { value: 'new_low', label: tt('новый минимум (шорт-рекорд)') },
-  { value: 'new_extreme', label: tt('любой — максимум или минимум') },
-];
-// Окна рекорда. Короткие мес/полугода убраны — охотимся за редкими рекордами.
-// Горизонты 1…5 лет + всё время (данные позиций у основных тикеров с 2019).
-// Значение уходит в threshold как дни.
-const extremePeriods = () => [
-  { value: '365', label: tt('за год') },
-  { value: '730', label: tt('за 2 года') },
-  { value: '1095', label: tt('за 3 года') },
-  { value: '1460', label: tt('за 4 года') },
-  { value: '1825', label: tt('за 5 лет') },
-  { value: '0', label: tt('за всё время') },
-];
-
+// Метрики алертов для «Открытых позиций»: только то, что нарисовано на графике —
+// цена (левая ось) и уровень открытых позиций (правая ось, oi_level добавляется
+// динамически). Резкое движение / рекорды позиции из выбора убраны (решение
+// владельца 2026-12-01): уже созданные такие алерты продолжают работать.
 const crossOps = () => [
   { value: 'cross', label: tt('Пересечение (в любую сторону)') },
   { value: 'cross_up', label: tt('↑ Пересечение (снизу вверх)') },
@@ -95,14 +76,11 @@ const buildOiAlertMetrics = (): AlertMetricOption[] => [
     ops: crossOps(),
     hint: tt('Сработает, когда цена фьючерса пересечёт заданный уровень. У ликвидных контрактов проверка каждые несколько минут, у остальных — раз в день после закрытия.'),
   },
-  {
-    // «move_all» (clgroup ALL) — считается по тем же net-данным (источник net —
-    // FIZ), но текст НЕЙТРАЛЬНЫЙ, без роли субъекта. «Общий ракурс» сигнала.
-    key: 'move_all', label: tt('Резкое движение позиции — в целом'),
-    indicator: 'oi_move', metric: 'atr', clgroup: 'ALL', unit: '×', defaultThreshold: 3,
-    ops: [{ value: 'gt', label: tt('превысит') }],
-    hint: tt('Сработает, когда чистая позиция изменится за день резче обычного — во столько-то раз больше среднего дневного шага за 14 дней (ATR). 2× — заметно, 3× — сильно, 5× — экстремально. Обновляется раз в день после публикации позиций МосБиржи; это описание движения, не прогноз цены.'),
-  },
+];
+
+// Скринер сигналов (вкладка «Скринер») — про резкие движения позиции, поэтому
+// его «Создать алерт» предлагает именно их, для группы строки (физ/юр).
+const buildScreenerAlertMetrics = (): AlertMetricOption[] => [
   {
     key: 'move_fiz', label: tt('Резкое движение позиции — физлица'),
     indicator: 'oi_move', metric: 'atr', clgroup: 'FIZ', unit: '×', defaultThreshold: 3,
@@ -114,30 +92,6 @@ const buildOiAlertMetrics = (): AlertMetricOption[] => [
     indicator: 'oi_move', metric: 'atr', clgroup: 'YUR', unit: '×', defaultThreshold: 3,
     ops: [{ value: 'gt', label: tt('превысит') }],
     hint: tt('Сработает, когда чистая позиция юрлиц изменится за день резче обычного — во столько-то раз больше среднего дневного шага за 14 дней (ATR). 2× — заметно, 3× — сильно, 5× — экстремально. Обновляется раз в день после публикации позиций МосБиржи; это описание движения, не прогноз цены.'),
-  },
-  {
-    // «Новый экстремум перекоса за период» — ловит ПЛАВНЫЙ дрейф позиционирования,
-    // который «резкое движение» (ATR) пропускает. op = направление (макс/мин/любой),
-    // period = окно (уходит в threshold как дни: 365/730/1095/1460/1825/0=всё время).
-    key: 'extreme_all', label: tt('Новый максимум/минимум позиции — в целом'),
-    indicator: 'oi_extreme', metric: 'net', clgroup: 'ALL',
-    ops: extremeOps(),
-    periodControl: extremePeriods(),
-    hint: tt('Сработает, когда чистая позиция достигнет нового перекоса-рекорда за выбранный период — без разбивки на группы (физ и юр зеркальны). Ловит МЕДЛЕННЫЙ дрейф: позиция может ползти неделями и поставить рекорд без единого резкого дня.'),
-  },
-  {
-    key: 'extreme_fiz', label: tt('Новый максимум/минимум позиции — физлица'),
-    indicator: 'oi_extreme', metric: 'net', clgroup: 'FIZ',
-    ops: extremeOps(),
-    periodControl: extremePeriods(),
-    hint: tt('Сработает, когда чистая позиция физлиц достигнет нового перекоса-рекорда за выбранный период. В отличие от «резкого движения», ловит МЕДЛЕННЫЙ дрейф: позиция может ползти неделями и поставить рекорд без единого резкого дня.'),
-  },
-  {
-    key: 'extreme_yur', label: tt('Новый максимум/минимум позиции — юрлица'),
-    indicator: 'oi_extreme', metric: 'net', clgroup: 'YUR',
-    ops: extremeOps(),
-    periodControl: extremePeriods(),
-    hint: tt('Сработает, когда чистая позиция юрлиц достигнет нового перекоса-рекорда за выбранный период. Ловит медленный дрейф позиционирования, невидимый «резкому движению».'),
   },
 ];
 
@@ -425,7 +379,7 @@ export default function OpenInterestPage() {
     }
   }, [displayMode, oiVariant]);
   const oiLegLabel = oiLegLabelOf(oiLeg);
-  const oiLegUnit = oiLeg === 'npart' ? t('участников') : t('контрактов');
+  const oiLegUnit = oiLeg === 'npart' ? t('трейдеров') : t('контрактов');
 
   // Реестр метрик OI: цена + УРОВЕНЬ ОИ (нога+clgroup = как на графике) + аномалии.
   // Общий для кнопки-колокола и «+». oi_level отражает текущий вид графика.
@@ -433,13 +387,13 @@ export default function OpenInterestPage() {
   const oiAlertMetrics = useMemo<AlertMetricOption[]>(() => {
     const base = buildOiAlertMetrics();
     const oiLevel: AlertMetricOption = {
-      key: 'oi_level', label: t('Открытый интерес — {{leg}}', { leg: oiLegLabel }),
+      key: 'oi_level', label: t('Открытые позиции — {{leg}}', { leg: oiLegLabel }),
       indicator: 'oi_level', metric: oiLeg, clgroup, unit: '',
       ops: crossOps(),
       hint: t('Сработает, когда «{{leg}}» ({{group}}) пересечёт заданный уровень. Величина — та, что показана на правой оси графика.', { leg: oiLegLabel, group: clgroup === 'FIZ' ? t('физлица') : t('юрлица') }),
     };
     // base[0] — алерт по цене: только в незамедленной версии (админ).
-    return livePrices ? [base[0], oiLevel, ...base.slice(1)] : [oiLevel, ...base.slice(1)];
+    return livePrices ? [base[0], oiLevel] : [oiLevel];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clgroup, oiLeg, oiLegLabel, lang, livePrices]);
 
@@ -1161,13 +1115,13 @@ export default function OpenInterestPage() {
       )}
 
       {/* Алерт из скринера — та же модалка, но для выбранного там актива и
-          метрики «резкое движение позиции» его группы. */}
+          метрик «резкое движение позиции» (не графиковых). */}
       {ALERTS_ENABLED && screenerAlertAsset && (
         <CreateAlertModal
           indicator="open_interest"
           asset={screenerAlertAsset.sectype}
           assetName={screenerAlertAsset.name}
-          metrics={oiAlertMetrics}
+          metrics={buildScreenerAlertMetrics()}
           prefill={{ metricKey: screenerAlertAsset.clgroup === 'FIZ' ? 'move_fiz' : 'move_yur' }}
           onClose={() => { setScreenerAlertAsset(null); reloadMyAlerts(); }}
         />
