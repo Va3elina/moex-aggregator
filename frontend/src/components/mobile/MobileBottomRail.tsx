@@ -1,87 +1,85 @@
 /**
- * MobileBottomRail — горизонтальный нав-бар внизу экрана.
+ * MobileBottomRail — нижняя навигация мобильной версии: 4 закреплённых
+ * индикатора + пятая вкладка «Ещё» (лист со всеми индикаторами, профилем,
+ * уведомлениями, темой и тарифами — см. MobileMoreSheet).
  *
- * 8 индикаторов в виде кнопок «иконка + название» с горизонтальным
- * скроллом. Активный — рыжий accent + hard shadow.
+ * Пятая вкладка показывает текущий раздел, если он не закреплён (открыли
+ * через «Ещё» или пришли по ссылке): иконка и подпись раздела, подсвечена
+ * как активная — видно, где ты. Нажатие всё равно открывает лист.
  *
- * При смене страницы скроллит к активному элементу автоматически.
+ * Точка на «Ещё» — есть непрочитанные уведомления или подсказка закрепить
+ * раздел. Набор и порядок вкладок — config/mobileTabs.ts.
  */
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import {
-  Grid3X3,
-  BarChart3,
-  Wallet,
-  Scale,
-  Activity,
-  CalendarDays,
-  Banknote,
-  ShoppingBag,
-} from 'lucide-react';
-
-interface RailItem {
-  id: string;
-  path: string;
-  label: string;
-  Icon: typeof BarChart3;
-}
-
-const ITEMS: RailItem[] = [
-  { id: 'heatmap',       path: '/heatmap',       label: 'Карта',  Icon: Grid3X3 },
-  { id: 'oi',            path: '/oi',            label: 'Позиции', Icon: BarChart3 },
-  { id: 'funds-money',   path: '/funds-money',   label: 'Фонды',  Icon: Wallet },
-  { id: 'fund-trades',   path: '/fund-trades',   label: 'Сделки', Icon: ShoppingBag },
-  { id: 'buffett',       path: '/buffett',       label: 'Баффет', Icon: Scale },
-  { id: 'strength',      path: '/strength',      label: 'Сила',   Icon: Activity },
-  { id: 'seasonality',   path: '/seasonality',   label: 'Сезон',  Icon: CalendarDays },
-  { id: 'cbr-flows',     path: '/cbr-flows',     label: 'Капитал',     Icon: Banknote },
-];
+import { Menu } from 'lucide-react';
+import { recordVisit, tabById, tabForPath, type MobileTab } from '../../config/mobileTabs';
+import { useMobileTabs } from '../../hooks/useMobileTabs';
+import { useAnomalies } from '../../contexts/AnomalyContext';
+import MobileMoreSheet from './MobileMoreSheet';
+import MobileAnomalySheet from '../anomaly/MobileAnomalySheet';
 
 export default function MobileBottomRail() {
-  const location = useLocation();
-  const railRef = useRef<HTMLDivElement>(null);
+  const { pathname } = useLocation();
+  const { pinned, suggestion } = useMobileTabs();
+  const { unseenCount } = useAnomalies();
+  const [moreOpen, setMoreOpen] = useState(false);
 
-  // Позиционируем активный элемент в зоне видимости рейла.
-  // useLayoutEffect + МГНОВЕННЫЙ scrollLeft (НЕ smooth) — критично: рейл
-  // живёт внутри MobileLayout КАЖДОЙ страницы и ремаунтится на каждой
-  // навигации с scrollLeft=0. Со smooth + обычным useEffect юзер видел рейл
-  // сначала прижатым влево, потом он анимированно уезжал к правым пунктам
-  // (Сезон/Капитал) — это и был «дёргается» (только правый край: левые уже
-  // видны при scrollLeft=0). Теперь позиция ставится ДО первого paint —
-  // активный пункт просто сразу на месте, без анимации и рывка.
-  useLayoutEffect(() => {
-    const rail = railRef.current;
-    const active = rail?.querySelector('.fm-rail-item.active') as HTMLElement | null;
-    if (!rail || !active) return;
-    const itemLeft = active.offsetLeft;
-    const itemRight = itemLeft + active.clientWidth;
-    // Уже полностью видно → не трогаем.
-    if (itemLeft >= rail.scrollLeft && itemRight <= rail.scrollLeft + rail.clientWidth) return;
-    // Центрируем, кламп в [0, maxScroll], мгновенно.
-    const maxScroll = rail.scrollWidth - rail.clientWidth;
-    const target = itemLeft - rail.clientWidth / 2 + active.clientWidth / 2;
-    rail.scrollLeft = Math.max(0, Math.min(target, maxScroll));
-  }, [location.pathname]);
+  const current = tabForPath(pathname);
+  useEffect(() => {
+    if (current) recordVisit(current.id);
+  }, [current]);
+
+  const pinnedTabs = pinned.map(tabById).filter((t): t is MobileTab => !!t);
+  const overflowCurrent = current && !pinned.includes(current.id) ? current : null;
+  const MoreIcon = overflowCurrent?.Icon ?? Menu;
+  const hasDot = unseenCount > 0 || !!suggestion;
 
   return (
-    <nav className="fm-bottomrail" ref={railRef}>
-      {ITEMS.map((item) => {
-        const isActive = location.pathname.startsWith(item.path);
-        const Icon = item.Icon;
-        return (
-          <Link
-            key={item.id}
-            to={item.path}
-            className={`fm-rail-item ${isActive ? 'active' : ''}`}
-            style={{ textDecoration: 'none' }}
-          >
-            <span className="fm-rail-ico">
-              <Icon size={16} strokeWidth={2.2} />
-            </span>
-            <span>{item.label}</span>
-          </Link>
-        );
-      })}
-    </nav>
+    <>
+      <nav className="fm-bottomrail fm-bottomrail--tabs" aria-label="Разделы">
+        {pinnedTabs.map((item) => {
+          const isActive = current?.id === item.id;
+          const Icon = item.Icon;
+          return (
+            <Link
+              key={item.id}
+              to={item.path}
+              className={`fm-rail-item ${isActive ? 'active' : ''}`}
+              aria-current={isActive ? 'page' : undefined}
+              style={{ textDecoration: 'none' }}
+            >
+              <span className="fm-rail-ico">
+                <Icon size={16} strokeWidth={2.2} />
+              </span>
+              <span className="fm-rail-label">{item.label}</span>
+            </Link>
+          );
+        })}
+        <button
+          type="button"
+          className={`fm-rail-item fm-rail-more ${overflowCurrent ? 'active' : ''}`}
+          onClick={() => setMoreOpen(true)}
+          aria-haspopup="dialog"
+          aria-expanded={moreOpen}
+          aria-label={overflowCurrent ? `${overflowCurrent.label}, другие разделы` : 'Ещё'}
+        >
+          <span className="fm-rail-ico">
+            <MoreIcon size={16} strokeWidth={2.2} />
+            {hasDot && <span className="fm-rail-dot" aria-hidden />}
+          </span>
+          <span className="fm-rail-label">{overflowCurrent?.label ?? 'Ещё'}</span>
+        </button>
+      </nav>
+
+      <MobileMoreSheet
+        open={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        pinned={pinned}
+        suggestion={suggestion}
+        currentId={current?.id}
+      />
+      <MobileAnomalySheet />
+    </>
   );
 }
