@@ -388,19 +388,19 @@ COMMON_FEATURES: dict[str, dict] = {
         "csv_export": False,            # Excel/CSV экспорт
         "api_access": False,            # /api/v1/public/* с ключами
         "fund_trades_access": True,     # /fund-trades — открыт для ВСЕХ тиров (что покупают/продают БПИФ)
-        "telegram_alerts_quota": 0,     # лимит индивидуальных алертов
+        "telegram_alerts_quota": 2,     # активных уведомлений одновременно (с аккаунтом; 2026-12-01, было 0)
     },
     "basic": {
         "csv_export": False,
         "api_access": False,
         "fund_trades_access": True,
-        "telegram_alerts_quota": 20,    # 20 алертов
+        "telegram_alerts_quota": 20,    # активных уведомлений одновременно
     },
     "pro": {
         "csv_export": CSV_EXPORT_ENABLED,   # включён 01.09.2026
         "api_access": PUBLIC_API_ENABLED,   # kill-switch: скрыто до запуска
         "fund_trades_access": True,     # smart-money tracking — открыт для всех тиров (2026-07-05, было Pro-only)
-        "telegram_alerts_quota": None,  # unlimited
+        "telegram_alerts_quota": 100,   # активных одновременно (2026-12-01, было ∞); админ — без ограничений
     },
 }
 

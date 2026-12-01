@@ -74,13 +74,14 @@ const TIER_FEATURES: Record<string, { tagline: string; features: string[] }> = {
       'Скринер сигналов ОИ',
       'Выбор конкретных фондов в Деньгах в фондах и Сделках фондов',
       'Фильтры «без выбросов» и «без дивидендов» в Сезонности',
-      '20 уведомлений в Telegram',
+      '20 активных уведомлений',
     ],
   },
   pro: {
     tagline: 'Максимум: свой терминал, индикаторы в Т-Инвестициях и безлимиты.',
     features: [
       'Всё из Basic',
+      '100 активных уведомлений',
       // Состав выверен по api/billing/features.py 01.09.2026. Таймфреймы и
       // глубина истории тут НЕ упоминаются: лимиты сняты со всех тиров
       // 2026-08-10, и называть их отличием Pro — неправда.
@@ -233,7 +234,7 @@ export default function ProfilePage() {
     if (tier !== 'pro') return own;
     return [
       ...own.filter(f => f !== 'Всё из Basic'),
-      ...(TIER_FEATURES.basic?.features ?? []).filter(f => f !== '20 уведомлений в Telegram'),
+      ...(TIER_FEATURES.basic?.features ?? []).filter(f => f !== '20 активных уведомлений'),
     ];
   };
 

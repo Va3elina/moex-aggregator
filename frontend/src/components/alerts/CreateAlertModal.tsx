@@ -18,6 +18,7 @@ import InstrumentSearchModal from '../InstrumentSearchModal';
 import { usePortalTheme } from '../../hooks/usePortalTheme';
 import { t } from '../../i18n';
 import { useAnalytics } from '../../contexts/AnalyticsContext';
+import { useCurrentTier } from '../../contexts/TierFeaturesContext';
 
 // Каналы доставки. E-mail пока за флагом (SMTP noreply настраивается — см. план):
 // пилюля рендерится, но выбрать нельзя, пока EMAIL_CHANNEL_ENABLED=false.
@@ -330,9 +331,13 @@ export default function CreateAlertModal({ indicator, asset, assetName, metrics,
 
     // Есть ли среди выбранных хотя бы один ликвидный (внутридневной) актив —
     // от этого зависит, доступны ли пиллы «5 мин»/«1 час».
+    // Бесплатный тариф видит позиции с задержкой в день — ранних (5 мин / 1 час)
+    // срабатываний у него нет (бэкенд всё равно сведёт к дневному).
+    const tier = useCurrentTier();
+    const intradayByTier = tier !== 'free' && tier !== 'guest';
     const hasIntradaySelected = useMemo(
-        () => selectedSectypes.some((s) => intradaySet.has(s)),
-        [selectedSectypes, intradaySet],
+        () => intradayByTier && selectedSectypes.some((s) => intradaySet.has(s)),
+        [intradayByTier, selectedSectypes, intradaySet],
     );
 
     // Если внутридневные стали недоступны (все выбранные — дневные-only), а был
@@ -670,7 +675,9 @@ export default function CreateAlertModal({ indicator, asset, assetName, metrics,
                                     })}
                                 </div>
                                 <div style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-                                    {t('5 мин и 1 час ловят дневной сдвиг раньше — доступны у ликвидных активов (с бейджем). У остальных всегда раз в день.')}
+                                    {intradayByTier
+                                        ? t('5 мин и 1 час ловят дневной сдвиг раньше — доступны у ликвидных активов (с бейджем). У остальных всегда раз в день.')
+                                        : t('5 мин и 1 час — на тарифе Basic и Pro. На бесплатном уведомления приходят по данным с задержкой в день.')}
                                 </div>
                             </div>
                         )}

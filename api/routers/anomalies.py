@@ -38,7 +38,7 @@ from api.database import get_db
 from api.models import User, Alert
 from api.routers.auth import get_current_user, get_current_user_optional
 from api.billing.tiers import user_tier
-from api.billing.features import get_common_features, get_indicator_limits
+from api.billing.features import get_indicator_limits
 from api.routers.alerts import _log_alert_event, _alert_source
 
 router = APIRouter(prefix="/api/anomalies", tags=["anomalies"])
@@ -273,16 +273,11 @@ def subscribe(
     """Создать личный алерт из аномалии (кнопка «🔔 Получать»). Квота по тарифу —
     как в create_alert: free=0 → апгрейд Basic; лимит достигнут → апгрейд Pro
     (403-сообщения с «тарифе»+Basic/Pro под фронтовый handleTierError)."""
-    quota = get_common_features(user_tier(user)).get("telegram_alerts_quota", 0)
-    if quota == 0:
-        raise HTTPException(status_code=403, detail="Сигналы доступны на тарифе Basic и Pro")
-    if isinstance(quota, int):
-        used = db.query(Alert).filter(Alert.user_id == user.id).count()
-        if used >= quota:
-            raise HTTPException(
-                status_code=403,
-                detail=f"Достигнут лимит {quota} сигналов на вашем тарифе — перейдите на Pro для безлимита",
-            )
+    from api.services.alert_quota import quota_error, tier_feature_error
+    active_now = db.query(Alert).filter(Alert.user_id == user.id, Alert.status == "active").count()
+    q_err = quota_error(user.role, active_now, 1)
+    if q_err:
+        raise HTTPException(status_code=403, detail=q_err)
 
     a = db.execute(
         text("SELECT type, asset_id, asset_name, clgroup FROM anomalies WHERE id = :id"),
@@ -294,6 +289,9 @@ def subscribe(
     if not spec:
         raise HTTPException(status_code=422, detail="Этот тип аномалии нельзя превратить в сигнал")
     indicator, metric, threshold = spec
+    f_err = tier_feature_error(user.role, indicator, metric, a["clgroup"])
+    if f_err:
+        raise HTTPException(status_code=403, detail=f_err)
 
     alert = Alert(
         user_id=user.id,

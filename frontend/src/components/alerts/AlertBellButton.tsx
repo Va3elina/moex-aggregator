@@ -24,7 +24,7 @@ export default function AlertBellButton({ indicator, asset, assetName, metrics, 
     const quota = useCommonFeatures().telegram_alerts_quota;  // 0 / число / null(∞)
     const { showUpgrade } = useUpgradePrompt();
     const { track } = useAnalytics();
-    const locked = quota === 0;  // Free/guest — алерты на Basic+
+    const locked = quota === 0;  // гость — уведомления после регистрации
 
     const handleClick = () => {
         // Клик по замку — главная цифра этой воронки: спрос на уведомления
@@ -54,9 +54,9 @@ export default function AlertBellButton({ indicator, asset, assetName, metrics, 
                         width: 44,
                         height: 44,
                     }}
-                    aria-label={locked ? t('Уведомления доступны на тарифе Basic и Pro') : t('Создать уведомление')}
+                    aria-label={locked ? t('Уведомления доступны после регистрации') : t('Создать уведомление')}
                     title={locked
-                        ? t('Уведомления в мессенджере доступны на тарифе Basic и Pro. Нажмите, чтобы улучшить.')
+                        ? t('Уведомления доступны после бесплатной регистрации.')
                         : t('Создать уведомление в мессенджере')}
                 >
                     <AlarmClock size={22} />

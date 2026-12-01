@@ -911,9 +911,9 @@ export default function FundsMoneyPage() {
                                 color: 'var(--text-primary)',
                                 opacity: alertsLocked ? 0.78 : 1,
                             }}
-                            aria-label={alertsLocked ? t('Сигналы по фондам — доступно на тарифе Basic и Pro') : t('Создать сигнал по фондам')}
+                            aria-label={alertsLocked ? t('Сигналы по фондам — доступно после регистрации') : t('Создать сигнал по фондам')}
                             title={alertsLocked
-                                ? t('Сигналы в мессенджере — на тарифе Basic и Pro. Нажмите, чтобы улучшить.')
+                                ? t('Сигналы доступны после бесплатной регистрации.')
                                 : t('Создать сигнал по аномальному потоку фондов')}
                         >
                             <AlarmClock size={18} />
