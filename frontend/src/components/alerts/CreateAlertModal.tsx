@@ -8,13 +8,12 @@
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { AlarmClock, X, Check, ExternalLink, Info, Search } from 'lucide-react';
+import { X, Check, ExternalLink, Info, Search } from 'lucide-react';
 import {
     getTelegramStatus, createTelegramLink, createAlert, createAlertsBatch, getAlertContext,
     getIntradayAssets, getNotifySettings,
     type AlertCreatePayload, type AlertContext, type NotifySettings,
 } from '../../services/api';
-import MessengerChoice from './MessengerChoice';
 import InstrumentSearchModal from '../InstrumentSearchModal';
 import { usePortalTheme } from '../../hooks/usePortalTheme';
 import { t } from '../../i18n';
@@ -55,19 +54,59 @@ const overlay: CSSProperties = {
     position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.5)',
     display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'var(--sp-4)',
 };
+// Спокойный вид (редизайн 2026-12-01): тонкие приглушённые рамки, без жёстких
+// теней — ни у карточки, ни у выбранных кнопок. Единственный цветовой акцент —
+// кнопка «Создать». color-mix даёт мягкие рамки в любой теме (в editorial
+// --border-color — сплошной чёрный, для формы он слишком тяжёлый).
+const softBorder = 'color-mix(in srgb, var(--text-primary) 18%, transparent)';
+const softDivider = 'color-mix(in srgb, var(--text-primary) 9%, transparent)';
+const segBg = 'color-mix(in srgb, var(--text-primary) 8%, transparent)';
 const card: CSSProperties = {
-    background: 'var(--bg-primary)', border: '2px solid var(--text-primary)',
-    boxShadow: '5px 5px 0 0 var(--text-primary)', borderRadius: 16, padding: 24,
-    width: '100%', maxWidth: 480, maxHeight: '88vh', overflowY: 'auto',
+    background: 'var(--bg-primary)', border: `1px solid ${softBorder}`,
+    boxShadow: '0 16px 48px rgba(0,0,0,0.22)', borderRadius: 16, padding: 28,
+    width: '100%', maxWidth: 440, maxHeight: '88vh', overflowY: 'auto',
+    color: 'var(--text-primary)',
 };
+const labelText: CSSProperties = { fontSize: 13, fontWeight: 500, color: 'var(--text-secondary)' };
 const field: CSSProperties = {
-    width: '100%', padding: '10px 12px', borderRadius: 10,
-    border: '2px solid var(--text-primary)', background: 'var(--bg-secondary)',
-    color: 'var(--text-primary)', fontSize: 'var(--fs-sm)',
+    width: '100%', height: 44, boxSizing: 'border-box', padding: '0 14px', borderRadius: 10,
+    border: `1px solid ${softBorder}`, background: 'var(--bg-secondary)',
+    color: 'var(--text-primary)', fontSize: 15,
 };
 const primaryBtn: CSSProperties = {
-    ...field, background: 'var(--accent)', color: 'var(--text-inverse)',
-    cursor: 'pointer', fontWeight: 600, textAlign: 'center',
+    width: '100%', height: 50, border: 'none', borderRadius: 12,
+    background: 'var(--accent)', color: '#FFFFFF',
+    cursor: 'pointer', fontWeight: 700, fontSize: 16, textAlign: 'center',
+};
+// Сегмент-переключатель: серая подложка, выбранный — «таблетка» цвета фона.
+const segWrap = (cols: number): CSSProperties => ({
+    display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: 4,
+    padding: 4, background: segBg, borderRadius: 12,
+});
+const segBtn = (active: boolean): CSSProperties => ({
+    height: 36, border: 'none', borderRadius: 9, cursor: 'pointer',
+    background: active ? 'var(--bg-secondary)' : 'transparent',
+    color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+    fontSize: 14, fontWeight: active ? 600 : 500,
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+});
+
+// Иконки условий для уровня (пересечение / вверх / вниз).
+const OP_ICON: Record<string, 'both' | 'up' | 'down'> = {
+    cross: 'both', cross_up: 'up', gt: 'up', cross_down: 'down', lt: 'down',
+};
+function OpIcon({ kind }: { kind: 'both' | 'up' | 'down' }) {
+    const d = kind === 'both' ? 'M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4'
+        : kind === 'up' ? 'M12 20V4M6 10l6-6 6 6' : 'M12 4v16M6 14l6 6 6-6';
+    return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+            strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+    );
+}
+// Короткая подпись вкладки метрики: «Открытые позиции — число трейдеров» → «Число трейдеров».
+const tabLabel = (label: string): string => {
+    const tail = label.includes(' — ') ? label.split(' — ').slice(-1)[0] : label;
+    return tail.charAt(0).toUpperCase() + tail.slice(1);
 };
 
 // Форматирование рублёвой цены для шапки «Сейчас: …» (1 234,5).
@@ -103,18 +142,15 @@ export const TIMEFRAMES: TfOption[] = [
     { key: '1d', label: '1 день' },
 ];
 
-// Сегмент-пилл переключателя (уровень сигнала / режим) — editorial-стиль.
-// active = целиком оранжевый (accent fill + inverse text), иначе бордер.
+// Пилл выбора (уровень сигнала / таймфрейм тир-метрик). Выбранный — тёмная
+// заливка, без «тени выбора» (её убрали в редизайне 2026-12-01).
 const pill = (active: boolean): CSSProperties => ({
     display: 'flex', alignItems: 'center', gap: 10,
     padding: '8px 12px', borderRadius: 10, cursor: 'pointer',
-    border: '2px solid var(--text-primary)',
-    background: active ? 'var(--accent)' : 'var(--bg-secondary)',
-    color: active ? 'var(--text-inverse)' : 'var(--text-primary)',
-    // Выбранное «приподнимается» фирменной жёсткой тенью (как карточка 5px 5px),
-    // невыбранное — заподлицо. Это и есть «тень выбора».
-    boxShadow: active ? '3px 3px 0 0 var(--text-primary)' : 'none',
-    transition: 'box-shadow 0.12s, background 0.12s',
+    border: `1px solid ${active ? 'var(--text-primary)' : softBorder}`,
+    background: active ? 'var(--text-primary)' : 'var(--bg-secondary)',
+    color: active ? 'var(--bg-primary)' : 'var(--text-primary)',
+    transition: 'background 0.12s',
     textAlign: 'left', width: '100%',
 });
 
@@ -418,18 +454,33 @@ export default function CreateAlertModal({ indicator, asset, assetName, metrics,
         }
     };
 
+    // «Сейчас» у поля уровня: из «+» на графике (только для той метрики, с которой
+    // открыли) или свежая цена для ценовой метрики.
+    const currentLabel = prefill?.currentLabel && metric?.key === prefill.metricKey
+        ? prefill.currentLabel
+        : (hasPrice && metric?.indicator === 'price' ? `${fmtRub(price!.value!)} ₽` : null);
+    // Условие кнопками-стрелками, если у метрики только пересечение/выше/ниже;
+    // иначе — обычный выпадающий список.
+    const iconOps = !!metric && metric.ops.length > 1 && metric.ops.every((o) => o.value in OP_ICON);
+    const opLabel = metric?.ops.find((o) => o.value === op)?.label ?? '';
+    // Метрики вкладками, если их 2–3 (как линии на графике), иначе — список.
+    const metricTabs = metrics.length >= 2 && metrics.length <= 3;
+
     // Портал в document.body: иначе fixed-overlay (z 9999) проваливается под
     // sticky-шапку (z 50) из-за stacking-контекста родителя (transform/анимация
     // на странице) → верхний край модалки прятался под шапкой. Портал выносит
     // оверлей из контекста, и z честно перекрывает шапку.
     return createPortal(
         <div {...portalTheme} style={{ ...overlay, ...portalTheme.style }} onClick={onClose}>
-            <div style={card} onClick={(e) => e.stopPropagation()}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 'var(--fs-lg)' }}>
-                        <AlarmClock size={20} style={{ color: 'var(--accent)' }} /> {t('Новое уведомление')}
-                    </span>
-                    <button onClick={onClose} aria-label={t('Закрыть')} className="editorial-press" style={{ color: 'var(--text-secondary)', width: 36, height: 36, borderRadius: 8, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><X size={20} /></button>
+            <div style={card} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="cam-title">
+                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 20 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+                        <h2 id="cam-title" style={{ margin: 0, fontSize: 20, fontWeight: 700, lineHeight: 1.2 }}>{t('Уведомление')}</h2>
+                        {!isTierMetric && (
+                            <div style={{ fontSize: 14, color: 'var(--text-secondary)' }}>{assetName || asset}</div>
+                        )}
+                    </div>
+                    <button type="button" onClick={onClose} aria-label={t('Закрыть')} style={{ color: 'var(--text-secondary)', width: 36, height: 36, border: 'none', background: 'transparent', borderRadius: 8, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flex: 'none' }}><X size={18} /></button>
                 </div>
 
                 {created ? (
@@ -448,94 +499,79 @@ export default function CreateAlertModal({ indicator, asset, assetName, metrics,
                                 channels.has('email') && t('на e-mail'),
                             ].filter(Boolean).join(t(' и ')) || t('на сайт')}.
                         </div>
-                        <button onClick={onClose} className="editorial-press" style={{ ...primaryBtn, width: 'auto', padding: '10px 24px', margin: '0 auto', display: 'inline-block' }}>{t('Готово')}</button>
+                        <button type="button" onClick={onClose} style={{ ...primaryBtn, width: 'auto', padding: '0 28px', margin: '0 auto', display: 'inline-block' }}>{t('Готово')}</button>
                     </div>
                 ) : linked === null || !settingsLoaded ? (
                     <div style={{ color: 'var(--text-secondary)', textAlign: 'center', padding: '20px 0' }}>{t('Загрузка…')}</div>
                 ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
                         {/* ── ВЫБОР АКТИВОВ (тир-метрика) — всегда первым в форме ── */}
-                        {isTierMetric ? (
+                        {isTierMetric && (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)' }}>{t('Активы')}</div>
-                                {/* Заметная full-width кнопка пикера (поиск + секторы + избранное).
-                                    Тикеры выбранных НЕ перечисляем — только счётчик ниже. */}
+                                <div style={labelText}>{t('Активы')}</div>
                                 <button
+                                    type="button"
                                     onClick={() => setPickerOpen(true)}
-                                    className="editorial-press"
-                                    style={{
-                                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                                        width: '100%', padding: '12px 14px', borderRadius: 10,
-                                        border: '2px solid var(--text-primary)', background: 'var(--bg-secondary)',
-                                        color: 'var(--text-primary)', fontSize: 'var(--fs-sm)', fontWeight: 700,
-                                        cursor: 'pointer',
-                                    }}
+                                    style={{ ...field, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontWeight: 600, cursor: 'pointer' }}
                                 >
                                     <Search size={18} /> {t('Выбрать активы')}
                                 </button>
-                                <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)' }}>
+                                <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
                                     {t('Выбрано:')}{' '}
                                     <b style={{ color: 'var(--text-primary)' }}>
                                         {selectedList.length} {assetsWord(selectedList.length)}
                                     </b>
                                 </div>
                             </div>
-                        ) : (
-                            <div style={{ color: 'var(--text-secondary)', fontSize: 'var(--fs-sm)' }}>
-                                {t('Актив:')} <b style={{ color: 'var(--text-primary)' }}>{assetName || asset}</b>
-                                {/* «Сейчас»: из «+» приходит currentLabel (цена ₽ / ОИ контракты);
-                                    иначе для price-метрики — из контекста свежей цены. */}
-                                {prefill?.currentLabel ? (
-                                    <>
-                                        {' · '}{t('Сейчас:')} <b style={{ color: 'var(--text-primary)' }}>{prefill.currentLabel}</b>
-                                    </>
-                                ) : hasPrice && metric?.indicator === 'price' && (
-                                    <>
-                                        {' · '}{t('Сейчас:')} <b style={{ color: 'var(--text-primary)' }}>{fmtRub(price!.value!)} {t('руб')}</b>
-                                    </>
-                                )}
-                            </div>
                         )}
 
-                        {/* ── МЕТРИКА (применяется ко всем выбранным активам) ── */}
-                        <label style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)' }}>{t('Метрика')}
-                            <select value={metricKey} onChange={(e) => setMetricKey(e.target.value)} style={{ ...field, marginTop: 4 }}>
-                                {metrics.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
-                            </select>
-                        </label>
+                        {/* ── МЕТРИКА: вкладки (2–3, как линии графика) или список ── */}
+                        {metricTabs ? (
+                            <div role="tablist" style={{ display: 'flex', gap: 24, borderBottom: `1px solid ${softBorder}` }}>
+                                {metrics.map((m) => {
+                                    const on = m.key === metricKey;
+                                    return (
+                                        <button key={m.key} type="button" role="tab" aria-selected={on}
+                                            onClick={() => setMetricKey(m.key)}
+                                            style={{
+                                                height: 40, border: 'none', background: 'transparent', padding: 0, cursor: 'pointer',
+                                                fontSize: 15, fontWeight: on ? 600 : 500,
+                                                color: on ? 'var(--text-primary)' : 'var(--text-secondary)',
+                                                borderBottom: `2px solid ${on ? 'var(--text-primary)' : 'transparent'}`, marginBottom: -1,
+                                            }}
+                                        >{tabLabel(m.label)}</button>
+                                    );
+                                })}
+                            </div>
+                        ) : metrics.length > 3 && (
+                            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...labelText }}>{t('Что отслеживать')}
+                                <select value={metricKey} onChange={(e) => setMetricKey(e.target.value)} style={field}>
+                                    {metrics.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+                                </select>
+                            </label>
+                        )}
 
-                        {/* ── УРОВЕНЬ СИГНАЛА (тир-метрика) / УСЛОВИЕ+ПОРОГ (price) ─ */}
+                        {/* ── УРОВЕНЬ СИГНАЛА (тир-метрика) / ПЕРИОД / УСЛОВИЕ+УРОВЕНЬ ─ */}
                         {isTierMetric ? (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)' }}>{t('Уровень сигнала')}</div>
+                                <div style={labelText}>{t('Уровень сигнала')}</div>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                                     {SIGNAL_LEVELS.map((l) => {
                                         const checked = levelKey === l.key;
                                         return (
-                                            <button
-                                                key={l.key}
-                                                type="button"
-                                                onClick={() => setLevelKey(l.key)}
-                                                className="editorial-press"
-                                                style={pill(checked)}
-                                            >
+                                            <button key={l.key} type="button" onClick={() => setLevelKey(l.key)} style={pill(checked)}>
                                                 <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                                                     <span style={{ fontSize: 'var(--fs-sm)', fontWeight: 700 }}>
                                                         {t(l.label)}
                                                         <span style={{ fontWeight: 600, opacity: 0.85 }}> · {l.mult}×</span>
                                                     </span>
-                                                    <span style={{ fontSize: 'var(--fs-xs)', opacity: checked ? 0.85 : 1, color: checked ? 'var(--text-inverse)' : 'var(--text-secondary)' }}>{t(l.freq)}</span>
+                                                    <span style={{ fontSize: 'var(--fs-xs)', opacity: 0.75 }}>{t(l.freq)}</span>
                                                 </span>
                                             </button>
                                         );
                                     })}
                                     {/* Своё значение — пилл + числовой ввод × раскрывается при выборе */}
-                                    <button
-                                        type="button"
-                                        onClick={() => setLevelKey('custom')}
-                                        className="editorial-press"
-                                        style={pill(isCustomLevel)}
-                                    >
+                                    <button type="button" onClick={() => setLevelKey('custom')} style={pill(isCustomLevel)}>
                                         <span style={{ fontSize: 'var(--fs-sm)', fontWeight: 700 }}>{t('Своё значение')}</span>
                                         {isCustomLevel && (
                                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
@@ -544,7 +580,7 @@ export default function CreateAlertModal({ indicator, asset, assetName, metrics,
                                                     onChange={(e) => { setCustomMult(e.target.value); setLevelKey('custom'); }}
                                                     onClick={(e) => { e.stopPropagation(); setLevelKey('custom'); }}
                                                     placeholder="4"
-                                                    style={{ ...field, width: 64, padding: '6px 8px', textAlign: 'right' }}
+                                                    style={{ ...field, width: 64, height: 32, padding: '0 8px', textAlign: 'right' }}
                                                 />
                                                 <span style={{ fontSize: 'var(--fs-sm)' }}>×</span>
                                             </span>
@@ -554,63 +590,82 @@ export default function CreateAlertModal({ indicator, asset, assetName, metrics,
                             </div>
                         ) : isPeriodMetric ? (
                             <>
-                                <label style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)' }}>{t('Условие')}
-                                    <select value={op} onChange={(e) => setOp(e.target.value)} style={{ ...field, marginTop: 4 }}>
+                                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...labelText }}>{t('Условие')}
+                                    <select value={op} onChange={(e) => setOp(e.target.value)} style={field}>
                                         {metric?.ops.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                                     </select>
                                 </label>
-                                <label style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)' }}>{t('Период')}
-                                    <select value={period} onChange={(e) => setPeriod(e.target.value)} style={{ ...field, marginTop: 4 }}>
+                                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...labelText }}>{t('Период')}
+                                    <select value={period} onChange={(e) => setPeriod(e.target.value)} style={field}>
                                         {metric?.periodControl?.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
                                     </select>
                                 </label>
                             </>
                         ) : (
-                            <>
-                                <label style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)' }}>{t('Условие')}
-                                    <select value={op} onChange={(e) => setOp(e.target.value)} style={{ ...field, marginTop: 4 }}>
-                                        {metric?.ops.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                                    </select>
-                                </label>
-                                <label style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)' }}>
-                                    {t('Порог')} {metric?.unit ? `(${metric.unit})` : ''}
-                                    <input type="text" inputMode="decimal" value={threshold}
-                                        onChange={(e) => setThreshold(e.target.value)}
-                                        placeholder={
-                                            metric?.indicator === 'price' && hasPrice ? fmtRub(price!.value!)
-                                                : metric?.unit === 'σ' ? '2.5' : metric?.unit === '×' ? '3' : '0'
-                                        } style={{ ...field, marginTop: 4 }} />
-                                </label>
-                            </>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+                                    <label htmlFor="cam-level" style={labelText}>{t('Уровень')}</label>
+                                    {currentLabel && (
+                                        <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                                            {t('сейчас')} <b style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{currentLabel}</b>
+                                        </span>
+                                    )}
+                                </div>
+                                <div style={{ display: 'flex', gap: 8 }}>
+                                    {iconOps ? (
+                                        <div role="radiogroup" aria-label={t('Условие')}
+                                            style={{ ...segWrap(metric!.ops.length), gap: 2, padding: 3, borderRadius: 10, width: 46 * metric!.ops.length, flex: 'none' }}>
+                                            {metric!.ops.map((o) => {
+                                                const on = op === o.value;
+                                                return (
+                                                    <button key={o.value} type="button" role="radio" aria-checked={on}
+                                                        aria-label={o.label} title={o.label}
+                                                        onClick={() => setOp(o.value)}
+                                                        style={{ ...segBtn(on), height: 42, borderRadius: 8 }}>
+                                                        <OpIcon kind={OP_ICON[o.value]} />
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    ) : (
+                                        <select value={op} onChange={(e) => setOp(e.target.value)} aria-label={t('Условие')}
+                                            style={{ ...field, height: 48, width: 'auto', flex: '0 1 50%' }}>
+                                            {metric?.ops.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                                        </select>
+                                    )}
+                                    <div style={{
+                                        flex: '1 1 auto', minWidth: 0, height: 48, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 8,
+                                        border: '1.5px solid var(--text-primary)', background: 'var(--bg-secondary)', borderRadius: 10, padding: '0 14px',
+                                    }}>
+                                        <input id="cam-level" type="text" inputMode="decimal" value={threshold}
+                                            onChange={(e) => setThreshold(e.target.value)}
+                                            placeholder={
+                                                metric?.indicator === 'price' && hasPrice ? fmtRub(price!.value!)
+                                                    : metric?.unit === 'σ' ? '2.5' : '0'
+                                            }
+                                            style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', color: 'var(--text-primary)', fontSize: 17, fontWeight: 600, padding: 0 }} />
+                                        {metric?.unit && <span style={{ fontSize: 13, color: 'var(--text-secondary)', flex: 'none' }}>{metric.unit}</span>}
+                                    </div>
+                                </div>
+                                {iconOps && opLabel && (
+                                    <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{opLabel}</span>
+                                )}
+                            </div>
                         )}
 
                         {/* ── ТАЙМФРЕЙМ (тир-метрика) — когда проверять сигнал ── */}
-                        {/* Тот же дневной сигнал; 5м/1ч ловят дневной сдвиг раньше по
-                            внутридневным данным (только ликвидные активы). Дефолт 1д. */}
                         {isTierMetric && (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)' }}>{t('Когда проверять')}</div>
-                                <div style={{ display: 'flex', gap: 6 }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                <div style={labelText}>{t('Когда проверять')}</div>
+                                <div style={segWrap(TIMEFRAMES.length)}>
                                     {TIMEFRAMES.map((tf) => {
                                         const intraday = tf.key !== '1d';
                                         const disabled = intraday && !hasIntradaySelected;
-                                        const checked = timeframe === tf.key;
                                         return (
-                                            <button
-                                                key={tf.key}
-                                                type="button"
-                                                disabled={disabled}
+                                            <button key={tf.key} type="button" disabled={disabled}
                                                 onClick={() => { if (!disabled) setTimeframe(tf.key); }}
-                                                className="editorial-press"
-                                                style={{
-                                                    ...pill(checked),
-                                                    justifyContent: 'center',
-                                                    fontSize: 'var(--fs-sm)', fontWeight: 700,
-                                                    ...(disabled ? { opacity: 0.5, cursor: 'not-allowed' } : {}),
-                                                }}
-                                            >
-                                                {t(tf.label)}
-                                            </button>
+                                                style={{ ...segBtn(timeframe === tf.key), ...(disabled ? { opacity: 0.45, cursor: 'not-allowed' } : {}) }}
+                                            >{t(tf.label)}</button>
                                         );
                                     })}
                                 </div>
@@ -620,78 +675,66 @@ export default function CreateAlertModal({ indicator, asset, assetName, metrics,
                             </div>
                         )}
 
-                        {/* Режим срабатывания — переключатель (активный = оранжевый) */}
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                            <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)' }}>{t('Режим')}</div>
-                            <div style={{ display: 'flex', gap: 6 }}>
+                        {/* ── КАК ЧАСТО ─────────────────────────────────────────── */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            <div style={labelText}>{t('Как часто')}</div>
+                            <div role="radiogroup" aria-label={t('Как часто')} style={segWrap(2)}>
                                 {([
                                     { value: 'once', label: 'Один раз' },
                                     { value: 'repeat', label: 'Каждый раз' },
-                                ] as const).map((m) => {
-                                    const checked = mode === m.value;
-                                    return (
-                                        <button
-                                            key={m.value}
-                                            type="button"
-                                            onClick={() => setMode(m.value)}
-                                            className="editorial-press"
-                                            style={{ ...pill(checked), justifyContent: 'center', fontSize: 'var(--fs-sm)', fontWeight: 700 }}
-                                        >
-                                            {t(m.label)}
-                                        </button>
-                                    );
-                                })}
+                                ] as const).map((m) => (
+                                    <button key={m.value} type="button" role="radio" aria-checked={mode === m.value}
+                                        onClick={() => setMode(m.value)} style={segBtn(mode === m.value)}>
+                                        {t(m.label)}
+                                    </button>
+                                ))}
                             </div>
                         </div>
 
-                        {/* ── КАНАЛЫ ДОСТАВКИ ─────────────────────────────────── */}
+                        {/* ── КУДА ПРИСЛАТЬ ─────────────────────────────────────── */}
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                            <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)' }}>{t('Куда присылать')}</div>
-                            <div style={{ display: 'flex', gap: 6 }}>
+                            <div style={labelText}>{t('Куда прислать')}</div>
+                            <div style={{ display: 'flex', flexDirection: 'column', border: `1px solid ${softBorder}`, borderRadius: 10, background: 'var(--bg-secondary)' }}>
                                 {([
-                                    { key: 'telegram' as Channel, label: 'Telegram', disabled: false, soon: false },
-                                    { key: 'site' as Channel, label: 'На сайте', disabled: false, soon: false },
-                                    { key: 'email' as Channel, label: 'E-mail', disabled: !(EMAIL_CHANNEL_ENABLED && settings?.email_available), soon: !EMAIL_CHANNEL_ENABLED },
-                                ]).map((c) => {
-                                    const active = channels.has(c.key);
-                                    return (
-                                        <button key={c.key} type="button" disabled={c.disabled}
-                                            onClick={() => { if (!c.disabled) toggleChannel(c.key); }}
-                                            className="editorial-press"
-                                            style={{
-                                                ...pill(active), justifyContent: 'center',
-                                                fontSize: 'var(--fs-sm)', fontWeight: 700,
-                                                opacity: c.disabled ? 0.5 : 1,
-                                                cursor: c.disabled ? 'default' : 'pointer',
-                                            }}
-                                        >
-                                            {t(c.label)}{c.soon && <span style={{ fontWeight: 600, opacity: 0.8 }}> · {t('скоро')}</span>}
-                                        </button>
-                                    );
-                                })}
+                                    { key: 'telegram' as Channel, label: 'Telegram', show: true },
+                                    { key: 'site' as Channel, label: 'На сайте', show: true },
+                                    { key: 'email' as Channel, label: 'E-mail', show: EMAIL_CHANNEL_ENABLED && !!settings?.email_available },
+                                ]).filter((c) => c.show).map((c, i) => (
+                                    <label key={c.key} style={{
+                                        display: 'flex', alignItems: 'center', gap: 12, padding: '0 14px', minHeight: 48,
+                                        fontSize: 15, fontWeight: 500, cursor: 'pointer',
+                                        borderTop: i > 0 ? `1px solid ${softDivider}` : 'none',
+                                    }}>
+                                        <input type="checkbox" checked={channels.has(c.key)} onChange={() => toggleChannel(c.key)}
+                                            style={{ width: 18, height: 18, margin: 0, accentColor: 'var(--text-primary)', flex: 'none' }} />
+                                        <span style={{ flexGrow: 1 }}>{t(c.label)}</span>
+                                        {/* Telegram не привязан → подключение прямо в строке */}
+                                        {c.key === 'telegram' && linked === false && (
+                                            linkUrl ? (
+                                                <a href={linkUrl} target="_blank" rel="noreferrer"
+                                                    style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', textUnderlineOffset: 3, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                                    {t('Открыть бота')} <ExternalLink size={14} />
+                                                </a>
+                                            ) : (
+                                                <button type="button" disabled={busy}
+                                                    onClick={(e) => { e.preventDefault(); handleConnect(); }}
+                                                    style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', textDecoration: 'underline', textUnderlineOffset: 3 }}>
+                                                    {t('Подключить')}
+                                                </button>
+                                            )
+                                        )}
+                                    </label>
+                                ))}
                             </div>
-                            {/* Telegram выбран, но не привязан → инлайн-подключение */}
-                            {channels.has('telegram') && linked === false && (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                    {linkUrl ? (
-                                        <>
-                                            <a href={linkUrl} target="_blank" rel="noreferrer" className="editorial-press"
-                                                style={{ ...primaryBtn, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, textDecoration: 'none' }}>
-                                                <ExternalLink size={16} /> {t('Открыть @framesignalbot')}
-                                            </a>
-                                            <div style={{ color: 'var(--text-secondary)', fontSize: 'var(--fs-xs)', textAlign: 'center' }}>{t('Нажмите Start в боте — статус обновится сам')}</div>
-                                        </>
-                                    ) : (
-                                        <MessengerChoice onTelegram={handleConnect} busy={busy} />
-                                    )}
-                                </div>
+                            {channels.has('telegram') && linked === false && linkUrl && (
+                                <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{t('Нажмите Start в боте — статус обновится сам')}</div>
                             )}
                         </div>
 
                         {/* ── ТЕКСТ ФОРМУЛЫ (тир-метрика) ─────────────────────── */}
                         {isTierMetric && (
                             <div style={{
-                                borderTop: '1px solid var(--border-color)', paddingTop: 12,
+                                borderTop: `1px solid ${softDivider}`, paddingTop: 12,
                                 fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)', lineHeight: 1.5,
                             }}>
                                 <div style={{ fontWeight: 700, color: 'var(--text-primary)', marginBottom: 4 }}>
@@ -701,35 +744,11 @@ export default function CreateAlertModal({ indicator, asset, assetName, metrics,
                             </div>
                         )}
 
-                        {metric?.hint && !isTierMetric && (
-                            <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)', lineHeight: 1.4 }}>{metric.hint}</div>
-                        )}
-
                         {/* Цена без внутридневных данных — проверка раз в день */}
                         {metric?.indicator === 'price' && context && price?.intraday === false && (
-                            <div style={{
-                                display: 'flex', alignItems: 'flex-start', gap: 8,
-                                fontSize: 'var(--fs-xs)', lineHeight: 1.4,
-                                color: 'var(--text-primary)', background: 'var(--bg-secondary)',
-                                border: '2px solid var(--text-primary)', borderRadius: 10,
-                                padding: '8px 10px',
-                            }}>
-                                <Info size={16} style={{ flex: '0 0 auto', marginTop: 1, color: 'var(--accent)' }} />
+                            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, lineHeight: 1.4, color: 'var(--text-secondary)' }}>
+                                <Info size={16} style={{ flex: '0 0 auto', marginTop: 1 }} />
                                 <span>{t('У этого актива нет внутридневных данных — проверка раз в день после закрытия.')}</span>
-                            </div>
-                        )}
-
-                        {/* Таймфреймы алертов — честно про intraday vs дневной */}
-                        {isTierMetric && (
-                            <div style={{
-                                display: 'flex', alignItems: 'flex-start', gap: 8,
-                                fontSize: 'var(--fs-xs)', lineHeight: 1.4,
-                                color: 'var(--text-secondary)',
-                            }}>
-                                <Info size={16} style={{ flex: '0 0 auto', marginTop: 1, color: 'var(--accent)' }} />
-                                <span>
-                                    {t('Для ликвидных активов можно ловить дневной сдвиг раньше — по часовым или 5-минутным данным (таймфрейм выше). У остальных — раз в день. Это описание движения, а не прогноз цены.')}
-                                </span>
                             </div>
                         )}
 
@@ -747,10 +766,10 @@ export default function CreateAlertModal({ indicator, asset, assetName, metrics,
                         )}
 
                         <button
+                            type="button"
                             disabled={busy || channels.size === 0 || needsTelegramLink || (isTierMetric && selectedList.length === 0)}
                             onClick={handleCreate}
-                            className="editorial-press"
-                            style={{ ...primaryBtn, opacity: (channels.size === 0 || needsTelegramLink) ? 0.6 : 1 }}
+                            style={{ ...primaryBtn, opacity: (channels.size === 0 || needsTelegramLink) ? 0.5 : 1, cursor: (channels.size === 0 || needsTelegramLink) ? 'not-allowed' : 'pointer' }}
                         >
                             {busy
                                 ? t('Создаём…')

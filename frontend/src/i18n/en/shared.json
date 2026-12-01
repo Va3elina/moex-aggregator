@@ -10,7 +10,6 @@
   "Подсказка о методологии": "Methodology hint",
   "Что это и как считается": "What it is and how it is calculated",
   "Ошибка загрузки данных": "Failed to load data",
-
   "Сырьё": "Commodities",
   "Крипто": "Crypto",
   "актив {{name}} ({{ticker}})": "instrument {{name}} ({{ticker}})",
@@ -34,7 +33,6 @@
   "Ничего не найдено": "Nothing found",
   "Остальные": "Others",
   "Готово ({{n}})": "Done ({{n}})",
-
   "Попробуйте {{tier}} бесплатно — {{days}} дней": "Try {{tier}} free for {{days}} days",
   "Бесплатный период: Basic — 14 дней, Pro — 7 дней": "Free trial: Basic — 14 days, Pro — 7 days",
   "Зарегистрируйтесь и пользуйтесь бесплатно. Карта спишется только по окончании пробного периода, если не отмените.": "Sign up and use it for free. Your card is charged only when the trial ends, unless you cancel.",
@@ -59,7 +57,6 @@
   "Открываем…": "Opening…",
   "Начать бесплатно — {{days}} дней": "Start free — {{days}} days",
   "Начать бесплатно": "Start free",
-
   "Открытые позиции и скринер сигналов без задержки, юрлица и число трейдеров в ОИ, выбор фондов.": "Open interest and the signal screener without delay, institutions and trader counts in OI, fund selection.",
   "Вид: админ": "View: admin",
   "Тестовые индикаторы": "Test indicators",
@@ -74,16 +71,13 @@
   "Basic или Pro": "Basic or Pro",
   "при оплате за год": "billed yearly",
   "Перейти на {{tier}} →": "Upgrade to {{tier}} →",
-
   "Закрыть тур": "Close tour",
   "Пропустить": "Skip",
-
   "Уведомления в мессенджере": "Messenger alerts",
   "Уведомления доступны на тарифе Basic и Pro": "Alerts are available on Basic and Pro plans",
   "Создать уведомление": "Create alert",
   "Уведомления в мессенджере доступны на тарифе Basic и Pro. Нажмите, чтобы улучшить.": "Messenger alerts are available on Basic and Pro plans. Click to upgrade.",
   "Создать уведомление в мессенджере": "Create a messenger alert",
-
   "уведомление": "alert",
   "уведомления": "alerts",
   "уведомлений": "alerts",
@@ -109,7 +103,6 @@
   "Каждый раз": "Every time",
   "На сайте": "On site",
   "скоро": "soon",
-
   "Выберите хотя бы один канал доставки": "Select at least one delivery channel",
   "Подключите Telegram или уберите этот канал": "Connect Telegram or remove this channel",
   "Введите числовой порог": "Enter a numeric threshold",
@@ -152,7 +145,6 @@
   "Для ликвидных активов можно ловить дневной сдвиг раньше — по часовым или 5-минутным данным (таймфрейм выше). У остальных — раз в день. Это описание движения, а не прогноз цены.": "For liquid instruments you can catch the daily shift earlier — on hourly or 5-minute data (timeframe above). Others are checked once a day. This describes the move, not a price forecast.",
   "Создаём…": "Creating…",
   "Создать {{n}} {{word}}": "Create {{n}} {{word}}",
-
   "Все фонды": "All funds",
   "Фонды не выбраны": "No funds selected",
   "Выберите хотя бы один фонд": "Select at least one fund",
@@ -174,7 +166,6 @@
   "Сигнал:": "Signal:",
   "поток ≥": "flow ≥",
   "Создать сигнал": "Create signal",
-
   "Выберите мессенджер": "Choose a messenger",
   "Подключить Telegram": "Connect Telegram",
   "Подключить": "Connect",
@@ -183,7 +174,6 @@
   "Сейчас уведомления доступны в Telegram. Мессенджер": "Alerts are currently available in Telegram. The",
   "МАКС": "MAX",
   "в разработке, подключим позже. Мессенджер можно сменить в любой момент в профиле.": "messenger is in development and will be added later. You can change the messenger at any time in your profile.",
-
   "Аномалии рынка": "Market anomalies",
   "Новости и сигналы": "News and signals",
   "только что": "just now",
@@ -211,7 +201,6 @@
   "{{n}} заметных аномалий": "{{n}} notable anomalies",
   "Посмотреть": "View",
   "сигналы": "signals",
-
   "К индикатору": "To indicator",
   "Перейти к индикатору": "Go to indicator",
   "Показать вводный тур ещё раз": "Show the intro tour again",
@@ -245,7 +234,6 @@
   "Линия перекоса ставит новый максимум выше прошлого пика": "The skew line sets a new high above the previous peak",
   "прошлый пик": "previous peak",
   "★ новый максимум": "★ new high",
-
   "Превышено время ожидания ответа сервера": "Server response timed out",
   "Доступ ограничен": "Access restricted",
   "некорректное значение": "invalid value",
@@ -321,7 +309,6 @@
   "Такого узла в карте нет": "No such node in the map",
   "Второй мозг не ответил": "Second brain did not respond",
   "Не удалось сохранить решение": "Could not save decision",
-
   "Потоки капитала": "Capital flows",
   "Открыть {{feature}}": "Unlock {{feature}}",
   "Открыть функцию": "Unlock this feature",
@@ -355,5 +342,12 @@
   "Расчёт по медиане вместо среднего: единичные аномальные годы не искажают сезонность.": "Median instead of average: single abnormal years don't distort seasonality.",
   "Дивидендные гэпы убираются из расчёта и не искажают сезонность.": "Dividend gaps are excluded from the calculation and don't distort seasonality.",
   "Сделки фондов · Общий портфель": "Fund trades · Combined portfolio",
-  "Сравните сделки фондов за любой диапазон месяцев, а не только за 1М, 6М или 1Г.": "Compare fund trades over any range of months, not just 1M, 6M or 1Y."
+  "Сравните сделки фондов за любой диапазон месяцев, а не только за 1М, 6М или 1Г.": "Compare fund trades over any range of months, not just 1M, 6M or 1Y.",
+  "Уведомление": "Alert",
+  "Уровень": "Level",
+  "сейчас": "now",
+  "Что отслеживать": "What to track",
+  "Как часто": "How often",
+  "Куда прислать": "Send to",
+  "Открыть бота": "Open the bot"
 }
