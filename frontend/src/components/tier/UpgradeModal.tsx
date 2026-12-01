@@ -217,7 +217,10 @@ function UpgradeDialog({ tier, featureName, indicator, preview, signup, onClose 
                     </p>
 
                     {/* Сравнение «сейчас ✕ → нужен ✓», как у TradingView: статус
-                        юзера серой плашкой, нужный тариф — обводкой акцента. Без цены. */}
+                        юзера серой плашкой, нужный тариф — обводкой акцента. Без цены.
+                        Только у платных функций: в окнах регистрации (signup) плашек
+                        нет — решение владельца 2026-12-01. */}
+                    {!signupOnly && (
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 18 }}>
                         <div style={{
                             background: 'var(--bg-tertiary, #f2f2f2)',
@@ -236,14 +239,15 @@ function UpgradeDialog({ tier, featureName, indicator, preview, signup, onClose 
                             display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
                         }}>
                             <div style={{ minWidth: 0 }}>
-                                <div style={{ color: 'var(--text-muted, #999)', fontSize: 'var(--fs-xs)', marginBottom: 2 }}>{signupOnly ? t('Нужно') : t('Нужен тариф')}</div>
+                                <div style={{ color: 'var(--text-muted, #999)', fontSize: 'var(--fs-xs)', marginBottom: 2 }}>{t('Нужен тариф')}</div>
                                 <div style={{ fontWeight: 700, fontSize: 'var(--fs-base)' }}>
-                                    {signupOnly ? t('Бесплатный аккаунт') : tier === 'basic' ? t('Basic или Pro') : TIER_LABEL[tier]}
+                                    {tier === 'basic' ? t('Basic или Pro') : TIER_LABEL[tier]}
                                 </div>
                             </div>
                             <Check size={20} strokeWidth={2.6} color="var(--accent, #FF5C2B)" style={{ flexShrink: 0 }} />
                         </div>
                     </div>
+                    )}
 
                     {/* Trial-оффер: TrialOfferCard сам гейтит по trial_eligible. */}
                     {!signupOnly && <TrialOfferCard lockedTier={tier} feature={feature} />}
