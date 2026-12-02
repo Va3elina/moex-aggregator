@@ -1,10 +1,9 @@
-"""Картинки к сигналам «Денег в фондах» и сезонности (Вадим 18.11.2026): график сайта с разметкой — движок
+"""Картинки к сигналам «Денег в фондах» (Вадим 18.11.2026): график сайта с разметкой — движок
 frame-chart-render, как у рекордов позиций (signals/record_card.py).
 
   • рекорд потока (funds_flow_notify) — столбики притоков-оттоков среза и индекс категории, столбик рекорда в рамке
     или кружке, прежний рекорд — кружок с месяцем и годом;
-  • серия (funds_flow_streak) — рамка вокруг столбиков серии и сумма за серию;
-  • сезонность (season_notify) — годовой график сезонности, рамка на период сигнала.
+  • серия (funds_flow_streak) — рамка вокруг столбиков серии и сумма за серию.
 
 Период графика — самый короткий из периодов страницы, где сигнал ЧИТАЕТСЯ (Вадим 18.11: «надо вглядываться»):
 столбик сигнала не тоньше нескольких пикселей и не теряется рядом с самыми большими столбиками. Прежний рекорд, если
@@ -149,30 +148,10 @@ def flow_streak(x: dict, bars: list) -> dict | None:
     return _flows_card(x, bars, start, label, code, sig)
 
 
-def season(p: dict, start: dt.date) -> dict | None:
-    """Сезонность (season_notify): p — сигнал (code, name, dir, days, hits, years), start — день входа."""
-    y = requests.get(f"{SITE}/api/seasonality/yearly", params={"secid": p["code"]}, timeout=30, headers=UA).json()
-    if not y.get("average"):
-        return None
-    mx = max(1, (y.get("max_trading_days") or 252) - 1)
-    cur = [c for c in y.get("current") or [] if c["date"] <= start.isoformat()]
-    td = cur[-1]["td"] if cur else round((start.timetuple().tm_yday / 365) * mx)
-    a = td / mx
-    b = a + p["days"] * 252 / 365 / mx
-    rng = (y.get("years_range") or "").replace("-", "–")
-    word = "рост" if p["dir"] == "up" else "падение"
-    return {"kind": "season", "yearly": y,
-            "meta": {"title": f"Сезонность по {p['name']}", "ticker": p["code"],
-                     "details": ["Годовая"] + ([rng] if rng else [])},
-            "signal": {"headline": f"{word} в {p['hits']} из {p['years']} лет",
-                       "colorVar": "--accent" if p["dir"] == "up" else "--funds-flow-negative",
-                       "from": a, "to": b, "dir": p["dir"]}}
-
-
 def picture(kind: str, *args) -> bytes | None:
-    """PNG к сигналу или None: kind — flow_record | flow_streak | season, args — как у сборщика."""
+    """PNG к сигналу или None: kind — flow_record | flow_streak, args — как у сборщика."""
     try:
-        card = {"flow_record": flow_record, "flow_streak": flow_streak, "season": season}[kind](*args)
+        card = {"flow_record": flow_record, "flow_streak": flow_streak}[kind](*args)
     except Exception as e:  # noqa: BLE001 — без картинки лучше, чем без сигнала
         print(f"[funds_card] {kind}: данные графика: {type(e).__name__}: {e}")
         return None
