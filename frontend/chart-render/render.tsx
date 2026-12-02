@@ -11,7 +11,7 @@ import { JSDOM } from 'jsdom';
 import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas';
 import { Resvg } from '@resvg/resvg-js';
 import { Layout } from './layout';
-import { Annotator } from './annotate';
+import { Annotator, type HeadlinePlan, type Rect } from './annotate';
 
 const [, , cardPath, outPath] = process.argv;
 const card = JSON.parse(fs.readFileSync(cardPath, 'utf8'));
@@ -470,15 +470,31 @@ function annotateKind(L: Layout, BW: number, BH: number): string {
       A.ring(b.x + b.w / 2, cy, 14, color);
       if (sig.prevLabel) A.tag(sig.prevLabel, b.x + b.w / 2, cy, 14, color, 18, out ? 'below' : 'above');
     }
-    // сумма — с пустой стороны от нуля: у оттока над рамкой, у притока под ней
     const tx = single ? bs[0].x + bs[0].w / 2 : fx0 - 4, ty = single ? endY : (fy0 + fy1) / 2;
-    A.headline(sig.headline, tx, ty, color, single ? { gap: 24, above: 40, maxLen: 420 }
-      : { gap: 8, above: 40, maxLen: 480, rect: { x: fx0, y: fy0, w: fx1 - fx0, h: fy1 - fy0 } });
-    // сумма — после стрелки, со свободной стороны
-    if (sig.amount) {
-      if (single) A.tag(sig.amount, tx, endY, 16, color, 20, sig.dir === 'low' ? 'below' : 'above', tx + 18);
-      // у правого края рамки: середину края оставляем стрелке
-      else A.tag(sig.amount, 0, sig.dir === 'low' ? fy0 : fy1, 6, color, 20, sig.dir === 'low' ? 'above' : 'below', fx1);
+    if (single) {
+      A.headline(sig.headline, tx, ty, color, { gap: 24, above: 40, below: 40, maxLen: 420 });
+      // сумма — после стрелки, со свободной стороны
+      if (sig.amount) A.tag(sig.amount, tx, endY, 16, color, 20, sig.dir === 'low' ? 'below' : 'above', tx + 18);
+    } else {
+      // подпись ставится как можно ближе к рамке (Вадим 01.12), а сумма — у правого края рамки, с пустой стороны от
+      // нуля (у оттока над рамкой, у притока под ней) или, если там подписи лучше, с другой: подбираем их вместе
+      const opts = { gap: 8, minLen: 34, above: 40, below: 40, maxLen: 480, rect: { x: fx0, y: fy0, w: fx1 - fx0, h: fy1 - fy0 } };
+      const sw = sig.amount ? measure(sig.amount, 20, 700) + 8 : 0;
+      const spots: (Rect | null)[] = sig.amount
+        ? (sig.dir === 'low' ? [fy0 - 34, fy1 + 6] : [fy1 + 6, fy0 - 34]).map((y) => ({ x: fx1 - sw, y, w: sw, h: 28 }))
+        : [null];
+      let pick: { spot: Rect | null; plan: HeadlinePlan; s: number } | null = null;
+      for (const [k, spot] of spots.entries()) {
+        // внутренность места суммы: край сетки (4 px) иначе цепляет саму рамку
+        const own = spot ? A.sum({ x: spot.x + 2, y: spot.y + 2, w: spot.w - 4, h: spot.h - 4 }) * 80 + k * 300 : 0;
+        if (spot) A.block(spot);
+        const plan = A.planHeadline(sig.headline, tx, ty, opts);
+        if (spot) A.block(spot, -50);
+        if (!pick || plan.s + own < pick.s) pick = { spot, plan, s: plan.s + own };
+      }
+      const { spot, plan } = pick as unknown as { spot: Rect | null; plan: HeadlinePlan };
+      A.drawHeadline(plan, color, opts);
+      if (spot && sig.amount) A.label(sig.amount, 0, spot.y, color, 20, fx1);
     }
   } else if (KIND === 'strength') {
     // нижняя панель «Силы рынка» (BreadthChart): поле — clipPath, столбик i — по центру шага, 0–100% снизу вверх
