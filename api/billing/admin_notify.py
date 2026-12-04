@@ -16,6 +16,12 @@ notified_at не ставится и событие уйдёт следующи�
   flag_paid_without_method — найти оплаты на форме, у которых через 15 минут
                       так и нет способа оплаты, и завести по каждой событие
                       paid_no_method (одно на подписку). Зовёт оркестратор.
+
+  watch_checkouts   — спросить банк о свежих формах оплаты, запомнить самую
+                      дальнюю стадию (checkout_watch) и, если клиент нажал
+                      «Оплатить», а платёж умер, завести checkout_failed.
+                      Зовёт оркестратор. Сообщение «Клиент не смог оплатить»
+                      сводит все попытки клиента за сутки.
 """
 import html
 import logging
@@ -53,6 +59,28 @@ RENEW_FAIL_QUIET_MINUTES = 30
 NO_METHOD_GRACE_MINUTES = 15
 NO_METHOD_LOOKBACK_HOURS = 24
 KIND_PAID_NO_METHOD = "paid_no_method"
+
+# «Попытка оплаты не прошла» (watch_checkouts): сколько часов после создания
+# следим за формой (живёт она час, RedirectDueDate), и не чаще какого окна шлём
+# одному клиенту — сообщение сводит все его попытки за сутки, поэтому
+# серия из пяти форм подряд даёт одно-два сообщения, а не пять.
+KIND_CHECKOUT_FAILED = "checkout_failed"
+CHECKOUT_WATCH_HOURS = 3
+CHECKOUT_QUIET_HOURS = 2
+CHECKOUT_SUMMARY_HOURS = 24
+
+# Стадии формы T-Bank по порядку. Всё от AUTHORIZING и дальше — клиент ввёл
+# карту (или выбрал T-Pay/SberPay) и нажал «Оплатить»: это попытка, а не
+# просто открытая и закрытая вкладка.
+_STAGE_RANK = {
+    "NEW": 0, "FORM_SHOWED": 1, "AUTHORIZING": 2,
+    "3DS_CHECKING": 3, "3DS_CHECKED": 4,
+    "AUTH_FAIL": 5, "REJECTED": 5,
+    "AUTHORIZED": 6, "CONFIRMING": 6, "CONFIRMED": 7,
+}
+_TRIED_RANK = _STAGE_RANK["AUTHORIZING"]
+_DEAD = ("DEADLINE_EXPIRED", "CANCELED", "REJECTED", "AUTH_FAIL", "ATTEMPTS_EXPIRED", "REVERSED")
+_PAID = ("AUTHORIZED", "CONFIRMING", "CONFIRMED")
 
 TIER_NAMES = {"channel": "Канал", "basic": "Basic", "pro": "Pro", "premium": "Premium"}
 PERIOD_NAMES = {"monthly": "месяц", "yearly": "год", "trial": "пробный период"}
@@ -249,10 +277,12 @@ def _render_payment(db: Session, sub: Subscription, user, pm) -> str:
 def _render_payment_failed(db: Session, ev, sub: Subscription, user, pm) -> str | None:
     if ev["old_status"] == "binding":
         return None  # заявка на привязку СБП брошена, денег не двигалось
-    if pm is None:
-        return None  # чекаут брошен или отклонён на форме — только в сводку
     if sub.is_trial:
         return None
+    if pm is None:
+        # Форму отклонил банк (вебхук REJECTED): та же история, что и формы,
+        # пойманные watch_checkouts, — одно сообщение со сводкой попыток.
+        return _render_checkout_failed(db, sub, user)
     prev = _paid_history(db, sub.user_id, before_id=sub.id)
     is_renewal = any(p.tier == sub.tier for p in prev)
     if is_renewal:
@@ -284,6 +314,10 @@ def _render_payment_failed(db: Session, ev, sub: Subscription, user, pm) -> str 
         f"Тариф: {_plan_name(sub)}, {_rub(sub.amount)}",
         f"Оплата: {_method_line(pm, sub)}",
     ]
+    if not is_renewal:
+        # Первое списание (СБП ChargeQr после привязки): код отказа банк
+        # присылает только вебхуком, в подписку он не пишется.
+        code = _bank_error(db, sub.yk_payment_id)
     if code:
         lines.append(f"Код банка: {html.escape(str(code))}")
     if is_renewal and base is not None and base.expires_at:
@@ -396,6 +430,134 @@ def _render_paid_no_method(db: Session, sub: Subscription, user, pm) -> str | No
     return "\n".join(lines)
 
 
+def _bank_error(db: Session, payment_id: str | None) -> str | None:
+    """Последний ненулевой ErrorCode банка по платежу из bank_webhook_log."""
+    if not payment_id:
+        return None
+    try:
+        with db.begin_nested():
+            return db.execute(text("""
+                SELECT error_code FROM bank_webhook_log
+                WHERE payment_id = :pid AND error_code IS NOT NULL AND error_code <> '0'
+                ORDER BY id DESC LIMIT 1
+            """), {"pid": payment_id}).scalar()
+    except Exception:
+        return None
+
+
+def _watch_rows(db: Session, sub_ids: list[int]) -> dict:
+    """checkout_watch по подпискам: {sub_id: row}. Нет таблицы — пусто."""
+    if not sub_ids:
+        return {}
+    try:
+        with db.begin_nested():
+            rows = db.execute(text(
+                "SELECT subscription_id, last_status, peak_status, error_code, closed "
+                "FROM checkout_watch WHERE subscription_id IN ("
+                + ",".join(str(int(i)) for i in sub_ids) + ")"
+            )).mappings().all()
+    except Exception:
+        return {}
+    return {r["subscription_id"]: r for r in rows}
+
+
+def _attempt_line(db: Session, s: Subscription, w, now: datetime) -> str:
+    """Одна попытка оплаты человеческими словами."""
+    t = s.created_at.astimezone(MSK).strftime("%d.%m %H:%M")
+    code = (w["error_code"] if w else None) or _bank_error(db, s.yk_payment_id)
+    code_s = f" (код {html.escape(str(code))})" if code else ""
+    if s.status == "active":
+        what = "оплачено ✅"
+    elif s.payment_method_id is not None and s.status == "failed":
+        what = "списание по привязке отклонено" + code_s
+    elif s.status == "binding" or (s.status == "failed" and s.sbp_request_key):
+        what = "привязка СБП не завершена"
+    elif w and w["peak_status"]:
+        peak = w["peak_status"]
+        rank = _STAGE_RANK.get(peak, -1)
+        if peak in ("REJECTED", "AUTH_FAIL"):
+            what = "банк отклонил" + code_s
+        elif peak in ("3DS_CHECKING", "3DS_CHECKED"):
+            what = "ввёл карту, застрял на подтверждении 3DS"
+        elif rank >= _TRIED_RANK:
+            what = f"начал оплату, не завершил ({html.escape(peak)})"
+        elif w["last_status"] in _DEAD:
+            what = "открыл форму, не оплатил"
+        else:
+            what = "форма открыта"
+    elif s.status == "failed":
+        what = "отклонено" + code_s
+    elif _aware(s.created_at) > now - timedelta(hours=1):
+        what = "форма открыта"
+    else:
+        what = "открыл форму, не оплатил"
+    return f"{t} — {what}"
+
+
+def _aware(dt: datetime) -> datetime:
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _render_checkout_failed(db: Session, sub: Subscription, user) -> str | None:
+    """
+    Клиент пытался оплатить на форме и не смог. Одно сообщение на клиента за
+    CHECKOUT_QUIET_HOURS: в нём все его попытки за сутки, следующие формы той же
+    серии молча досчитываются в следующее сообщение.
+    """
+    if sub.is_trial or not sub.amount or float(sub.amount) <= 0:
+        return None
+    now = datetime.now(timezone.utc)
+    if db.query(Subscription.id).filter(
+        Subscription.user_id == sub.user_id,
+        Subscription.status == "active",
+        Subscription.created_at > sub.created_at,
+        Subscription.yk_payment_id.isnot(None),
+    ).first() is not None:
+        return None  # следом всё-таки оплатил — придёт «Новая подписка»
+    quiet = db.execute(text("""
+        SELECT 1 FROM billing_events
+        WHERE user_id = :uid AND NOT skipped AND notified_at IS NOT NULL
+          AND notified_at > :cut
+          AND (kind = :k OR (kind = 'payment_failed' AND payment_method_id IS NULL
+                             AND old_status = 'pending'))
+        LIMIT 1
+    """), {"uid": sub.user_id, "k": KIND_CHECKOUT_FAILED,
+          "cut": now - timedelta(hours=CHECKOUT_QUIET_HOURS)}).first()
+    if quiet:
+        return None
+
+    since = now - timedelta(hours=CHECKOUT_SUMMARY_HOURS)
+    attempts = db.query(Subscription).filter(
+        Subscription.user_id == sub.user_id,
+        Subscription.is_trial.is_(False),
+        Subscription.amount > 0,
+        Subscription.yk_payment_id.isnot(None),
+        Subscription.status != "bound",
+        Subscription.created_at > since,
+    ).order_by(Subscription.created_at).all()
+    if sub not in attempts:
+        attempts.append(sub)
+    watch = _watch_rows(db, [s.id for s in attempts])
+    shown = attempts[-10:]
+    lines = [
+        "❌ <b>Клиент не смог оплатить</b>",
+        _who(user, sub.user_id),
+        "",
+        f"Тариф: {_plan_name(sub)}, {_rub(sub.amount)}",
+        f"Попытки за сутки, МСК ({len(attempts)}):",
+    ]
+    if len(attempts) > len(shown):
+        lines.append(f"… ещё {len(attempts) - len(shown)} раньше")
+    lines += ["  " + _attempt_line(db, s, watch.get(s.id), now) for s in shown]
+    ip = getattr(sub, "autopay_consent_ip", None)
+    if ip:
+        lines.append(f"IP при оплате: {html.escape(ip)}")
+    if any(w["peak_status"] in ("3DS_CHECKING", "3DS_CHECKED") for w in watch.values()):
+        lines += ["", "Застревание на 3DS обычно значит, что страница подтверждения банка "
+                      "у клиента не открывается (VPN, зарубежная сеть). Денег не списано."]
+    return "\n".join(lines)
+
+
 def _render_autorenew_off(db: Session, sub: Subscription, user, pm) -> str | None:
     if sub.is_trial:
         return None  # триал гасится покупкой/конверсией
@@ -496,6 +658,8 @@ def _render_event(db: Session, ev) -> str | None:
         ])
     if kind == KIND_PAID_NO_METHOD:
         return _render_paid_no_method(db, sub, user, pm)
+    if kind == KIND_CHECKOUT_FAILED:
+        return _render_checkout_failed(db, sub, user)
     if kind == "payment_failed":
         return _render_payment_failed(db, ev, sub, user, pm)
     if kind == "autorenew_off":
@@ -664,3 +828,105 @@ def flag_paid_without_method(db: Session, now: datetime | None = None) -> dict:
         db.execute(text("SELECT pg_notify('billing_event', :p)"), {"p": KIND_PAID_NO_METHOD})
     db.commit()
     return {"checked": len(subs), "flagged": flagged}
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  Алерт «клиент не смог оплатить» — наблюдение за открытыми формами
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def _default_verify(db: Session):
+    """GetState через провайдера клиента (как _reconcile_open_checkouts)."""
+    from api.billing.factory import get_provider_for
+
+    def verify(sub: Subscription) -> dict | None:
+        user = db.query(User).filter(User.id == sub.user_id).first()
+        if user is None:
+            return None
+        provider = get_provider_for(user)
+        if provider.name in ("stub", "tbank_demo") or not hasattr(provider, "verify_payment"):
+            return None  # внешнего состояния нет / демо-терминал денег не принимает
+        return provider.verify_payment(sub.yk_payment_id)  # type: ignore[attr-defined]
+    return verify
+
+
+def watch_checkouts(db: Session, now: datetime | None = None, verify=None) -> dict:
+    """
+    Свежие формы оплаты (pending, без способа оплаты, младше CHECKOUT_WATCH_HOURS):
+    спросить статус у банка и запомнить в checkout_watch самую дальнюю стадию.
+
+    Зачем: банк не шлёт вебхук ни на 3DS_CHECKING, ни на DEADLINE_EXPIRED, а после
+    истечения GetState отдаёт только DEADLINE_EXPIRED. Без наблюдения «ввёл карту
+    и застрял на 3DS» неотличимо от «открыл и закрыл вкладку», и в чат не
+    приходит ничего (user 305, 02.12.2026: четыре попытки на 3DS, ноль сообщений).
+
+    Форма умерла, а клиент успел нажать «Оплатить» (стадия ≥ AUTHORIZING) —
+    событие checkout_failed, одно на подписку. Просто открытую и брошенную форму
+    в чат не шлём — она попадёт строкой в сводку, если будет настоящая попытка.
+
+    Статус подписки НЕ меняем: брошенные формы остаются pending, как и раньше
+    (failed показался бы клиенту в истории платежей).
+    """
+    now = now or datetime.now(timezone.utc)
+    verify = verify or _default_verify(db)
+    subs = db.query(Subscription).filter(
+        Subscription.status == "pending",
+        Subscription.is_trial.is_(False),
+        Subscription.payment_method_id.is_(None),
+        Subscription.yk_payment_id.isnot(None),
+        Subscription.amount > 0,
+        Subscription.created_at > now - timedelta(hours=CHECKOUT_WATCH_HOURS),
+    ).order_by(Subscription.id).all()
+    watch = _watch_rows(db, [s.id for s in subs])
+
+    out = {"checked": 0, "flagged": 0}
+    for sub in subs:
+        w = watch.get(sub.id)
+        if w is not None and w["closed"]:
+            continue
+        try:
+            info = verify(sub)
+        except Exception as e:
+            log.warning("watch_checkouts: GetState sub_%s упал: %s", sub.id, e)
+            continue
+        if not info:
+            continue
+        out["checked"] += 1
+        status = str(info.get("Status") or "").upper() or None
+        err = str(info.get("ErrorCode") or "")
+        err = err if err and err != "0" else None
+        peak = w["peak_status"] if w else None
+        if status and _STAGE_RANK.get(status, -1) > _STAGE_RANK.get(peak or "", -1):
+            peak = status
+        dead = status in _DEAD
+        closed = dead or status in _PAID
+        params = {"sid": sub.id, "last": status, "peak": peak, "err": err,
+                  "closed": closed, "now": now}
+        if w is None:
+            db.execute(text("""
+                INSERT INTO checkout_watch (subscription_id, last_status, peak_status,
+                    error_code, checks, first_checked_at, checked_at, closed)
+                VALUES (:sid, :last, :peak, :err, 1, :now, :now, :closed)
+            """), params)
+        else:
+            db.execute(text("""
+                UPDATE checkout_watch SET last_status = :last, peak_status = :peak,
+                    error_code = COALESCE(:err, error_code), checks = checks + 1,
+                    checked_at = :now, closed = :closed
+                WHERE subscription_id = :sid
+            """), params)
+        if dead and _STAGE_RANK.get(peak or "", -1) >= _TRIED_RANK:
+            res = db.execute(text("""
+                INSERT INTO billing_events (kind, user_id, subscription_id, old_status, new_status, amount)
+                VALUES (:k, :uid, :sid, 'pending', :st, :amount)
+                ON CONFLICT DO NOTHING
+            """), {"k": KIND_CHECKOUT_FAILED, "uid": sub.user_id, "sid": sub.id,
+                  "st": (status or "").lower(),
+                  "amount": float(sub.amount) if sub.amount is not None else None})
+            if res.rowcount:
+                out["flagged"] += 1
+                log.warning("checkout_failed: sub=%s user=%s стадия %s → %s",
+                            sub.id, sub.user_id, peak, status)
+    if out["flagged"] and db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT pg_notify('billing_event', :p)"), {"p": KIND_CHECKOUT_FAILED})
+    db.commit()
+    return out

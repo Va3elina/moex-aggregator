@@ -1034,6 +1034,25 @@ class MainOrchestrator:
         except Exception as e:
             log.error("paid-no-method check failed: %s", e, exc_info=True)
 
+        # Клиент не смог оплатить: формы оплаты, где клиент нажал «Оплатить»,
+        # но платёж умер (3DS не прошёл, банк отклонил, форма истекла). Банк
+        # о таком вебхук не шлёт — спрашиваем GetState сами, пока форма жива.
+        # Событие checkout_failed, одно на подписку. Тоже ДО рассылки.
+        def _watch_checkouts():
+            from api.billing.admin_notify import watch_checkouts
+            db = SessionLocal()
+            try:
+                return watch_checkouts(db)
+            finally:
+                db.close()
+        try:
+            wc = await asyncio.to_thread(_watch_checkouts)
+            if wc.get("flagged"):
+                log.warning("  💳 неудачные попытки оплаты: новых %d (проверено форм %d)",
+                            wc["flagged"], wc.get("checked", 0))
+        except Exception as e:
+            log.error("checkout watch failed: %s", e, exc_info=True)
+
         # Уведомления о биллинге в @frameadminbot: страховочный проход (основной
         # путь — NOTIFY-листенер API сразу после коммита). Сводок нет, только
         # события по факту.
