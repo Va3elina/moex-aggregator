@@ -127,6 +127,10 @@ services:
   api:
     build: .
     restart: always
+    # Telegram через IPv6: РКН режет по IPv4 и Telegram, и наш релей *.workers.dev (с 07.12.2026).
+    # Сеть frame_v6 (ULA + NAT66 хоста) даёт контейнеру IPv6-выход, gai.conf велит им пользоваться.
+    # См. signals/relay/CONNECTIVITY.md, раздел про контейнеры.
+    networks: [default, v6]
     # Non-root запуск (security hardening, attempt #2 — chown в Dockerfile
     # gewährt'ит uid=1000 read+write на /app, что в первой попытке (commit
     # 231411a) сломало старт). orchestrator и tg-bot остаются root —
@@ -158,6 +162,7 @@ services:
       - /tmp:size=100M,mode=1777
     volumes:
       - /opt/frame/models:/app/models:ro
+      - ./signals/relay/gai.conf:/etc/gai.conf:ro
       # /app/logs — runtime logs от api/logger.py. Named volume чтобы пережить
       # docker compose down (если хочется debug-archive логов через docker cp).
       - api_logs:/app/logs
@@ -420,6 +425,10 @@ services:
   orchestrator:
     build: .
     restart: always
+    # Telegram через IPv6: РКН режет по IPv4 и Telegram, и наш релей *.workers.dev (с 07.12.2026).
+    # Сеть frame_v6 (ULA + NAT66 хоста) даёт контейнеру IPv6-выход, gai.conf велит им пользоваться.
+    # См. signals/relay/CONNECTIVITY.md, раздел про контейнеры.
+    networks: [default, v6]
     # Container hardening (defense-in-depth): non-root (uid 1000, как api) +
     # cap_drop:ALL + no-new-privileges. ВАЖНО: user:1000 ОБЯЗАТЕЛЕН — Dockerfile
     # делает chown -R appuser /app, поэтому без него root-процесс при cap_drop:ALL
@@ -434,6 +443,7 @@ services:
       db:
         condition: service_healthy
     volumes:
+      - ./signals/relay/gai.conf:/etc/gai.conf:ro
       - /opt/frame/models:/app/models:ro   # эмбеддинг-модель (model2vec), 530 МБ, скачана руками
     environment:
       - EMBED_MODEL_DIR=/app/models/potion-multilingual-128M-int8   # квантованная копия: грузится 3,5 с вместо 10
@@ -580,6 +590,13 @@ services:
       - certbot_certs:/etc/letsencrypt
     entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done'"
     logging: *log-json
+
+networks:
+  # Создаётся руками один раз (compose её не трогает):
+  #   docker network create --ipv6 --subnet fd00:f7a3:6e::/64 frame_v6
+  v6:
+    external: true
+    name: frame_v6
 
 volumes:
   postgres_data:
