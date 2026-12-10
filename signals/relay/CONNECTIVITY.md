@@ -40,6 +40,31 @@
 
 ---
 
+## 2б. Инцидент 7 → 10 декабря 2026: РКН режет *.workers.dev по IPv4, контейнеры немые
+
+**Симптом:** канал новостей @news_framedata (@hypeframebot) и «FRAME · Касса» молчали с 07.12 ~18:00 МСК. Сканер
+и Шаг Н работали, в логе api — `hype-notify failed … SSLError: UNEXPECTED_EOF` / `ReadTimeout` на релей,
+в orchestrator — `billing admin notify: send failed`.
+
+**Диагноз:** с хоста `curl -4 https://frame-tg-relay…workers.dev/` → таймаут, `curl -6` → 403 за 0,15 с. Режется
+весь домен `workers.dev` (и `https://workers.dev/` тоже), остальной Cloudflare по IPv4 жив. Хост-скрипты
+(alert_bot, tg_hype_scan и т.п.) не заметили — у хоста есть IPv6, и `requests` идёт по нему. А **у docker-контейнеров
+IPv6 не было вообще** → api и orchestrator ходили в релей только по IPv4 и упирались в блок.
+
+**Что сделали:**
+- Сеть `frame_v6` (ULA `fd00:f7a3:6e::/64`, Docker сам ставит NAT66 и `net.ipv6.conf.all.forwarding=1`):
+  `docker network create --ipv6 --subnet fd00:f7a3:6e::/64 frame_v6` — создаётся руками один раз, в compose она `external`.
+- api и orchestrator подключены к ней (`networks: [default, v6]`).
+- В оба контейнера монтируется `signals/relay/gai.conf` → `/etc/gai.conf`: без него glibc при ULA-источнике всё равно
+  выбирает IPv4 первым (правило 5 RFC 6724, несовпадение меток) и `requests` ждёт таймаут.
+
+**Проверка из контейнера:** `docker exec frame-api-<N> python -c "import requests;print(requests.get('https://frame-tg-relay.ermolaeffvadick.workers.dev/',timeout=10).status_code)"` → `403` быстро.
+
+**Если РКН закроет и IPv6 workers.dev** — нужен Worker на своём домене (DNS framedata.ru сейчас на reg.ru, не на
+Cloudflare) или VPS-прокси, см. таблицу в разделе 4.
+
+---
+
 ## 3. Что сделали (два пути)
 
 ### Путь A — прямой IPv6 (BACKUP), статикой в netplan
