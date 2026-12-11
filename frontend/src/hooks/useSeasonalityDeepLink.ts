@@ -5,7 +5,7 @@ import { getInstrument } from '../services/api';
 const TICKER_RE = /^[A-Za-z0-9_]{1,24}$/;
 
 /**
- * Диплинк на /seasonality из Telegram-уведомлений (signals/season_notify.py): ?ticker=SBER&chart=yearly.
+ * Диплинк на /seasonality из старых Telegram-уведомлений сезонности (сигнал убран из бота 02.12.2026): ?ticker=SBER&chart=yearly.
  * Применяется один раз на маунте и стирается из адреса: дальше выбор живёт в localStorage, как обычно,
  * и перезагрузка после смены актива не возвращает к активу из ссылки. Имя резолвится через
  * /api/instruments/{ticker}; пока ответа нет, в шапке стоит сам тикер.

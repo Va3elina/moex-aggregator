@@ -33,7 +33,7 @@ def test_off_hidden_and_type():
 def test_hidden_per_type():
     p = {"types": {"oi_record": {"hidden": ["oi:SR"]}}}
     assert sp.decide(p, REC, DAY) is None
-    assert sp.decide(p, {"type": "season", "asset": "oi:SR"}, DAY) == "sound"     # у сезонности своё
+    assert sp.decide(p, {"type": "strength", "asset": "oi:SR"}, DAY) == "sound"   # у другого вида своё
 
 
 def test_min_window_markets_modes():
