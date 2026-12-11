@@ -30,10 +30,11 @@
 Каждый новый XLSX содержит весь архив — поэтому ingest стратегия:
 взять XLSX, upsert все строки (PK overwrite на повторе, idempotent).
 
-⚠️ РЕЖИМ — РУЧНОЙ. Авто-расписание убрано из main_orchestrator.py:
-cbr.ru таймаутит с прод-сервера, а формат отчёта нестабилен. Файл присылается
-вручную и грузится через --xlsx. Авто-скачивание (без --xlsx) оставлено как
-fallback, но не запускается по расписанию.
+РЕЖИМ (с 11.12.2026) — АВТО через сканер signals/cbr_orfr_scan.py (host-cron):
+он находит новый выпуск на cbr.ru, скачивает XLSX и зовёт этот скрипт с
+--xlsx FILE --expect YYYY-MM --strict. Strict = файл пишется в БД, только если
+прошёл проверку формата (validate()); иначе exit 3 и сообщение Дежурному.
+Ручной путь (--xlsx присланного файла) остался как запасной.
 
 Запуск (ручной ингест присланного файла — основной путь):
   python3 -m CBR.fetch_orfr_flows --xlsx /tmp/ORFR_2026-5.xlsx
@@ -42,6 +43,8 @@ fallback, но не запускается по расписанию.
 CLI flags:
   --xlsx PATH    взять локальный XLSX (основной режим; файл от пользователя)
   --dry-run      не писать в БД, только парсить и вывести summary
+  --expect M     ожидаемый последний месяц файла (YYYY-MM), для --strict
+  --strict       писать в БД только если validate() не нашёл проблем (иначе exit 3)
   (без --xlsx)   fallback: скачать свежий XLSX с cbr.ru (может таймаутить)
 """
 
@@ -414,7 +417,43 @@ def upsert_rows(engine, instrument_type: str, rows: list[dict]) -> int:
 #  4) Главный pipeline
 # ──────────────────────────────────────────────────────────────────────────────
 
-def run(xlsx_path: Optional[str] = None, dry_run: bool = False) -> int:
+# Группы участников, которые сейчас публикует ЦБ (с 2024 г. — 7 на акции и на ОФЗ).
+EXPECTED_CATEGORIES = {
+    "Доверительное управление", "НФО", "Нерезиденты", "Нефинансовые организации",
+    "Прочие Банки", "СЗКО", "Физические лица",
+}
+
+
+class StrictError(RuntimeError):
+    """Файл не прошёл проверку формата — в БД не пишем."""
+
+
+def validate(all_rows: dict[str, list[dict]], expect: Optional[str]) -> list[str]:
+    """Проблемы файла (пусто = годен). Ловим то, что раньше проходило «зелёным»:
+    пропавший лист, новый/переименованный участник, последний месяц не тот, нули."""
+    problems = []
+    for cfg in SHEETS_CONFIG:
+        itype, label = cfg["instrument_type"], cfg["label"]
+        rows = [r for r in all_rows.get(itype, []) if r["period_kind"] == "month"]
+        if not rows:
+            problems.append(f"{label}: лист не найден или пуст")
+            continue
+        last = max(r["period_end_date"] for r in rows)
+        if expect and last.strftime("%Y-%m") != expect:
+            problems.append(f"{label}: последний месяц в файле {last:%Y-%m}, ждали {expect}")
+        cats = {r["category"] for r in rows if r["period_end_date"] == last}
+        if cats != EXPECTED_CATEGORIES:
+            extra, miss = sorted(cats - EXPECTED_CATEGORIES), sorted(EXPECTED_CATEGORIES - cats)
+            problems.append(f"{label}: группы участников изменились"
+                            + (f"; новые: {', '.join(extra)}" if extra else "")
+                            + (f"; пропали: {', '.join(miss)}" if miss else ""))
+        if all(abs(r["value"]) < 1e-9 for r in rows if r["period_end_date"] == last):
+            problems.append(f"{label}: за {last:%Y-%m} все значения нулевые")
+    return problems
+
+
+def run(xlsx_path: Optional[str] = None, dry_run: bool = False,
+        expect: Optional[str] = None, strict: bool = False) -> int:
     """Возвращает количество upsert'нутых rows (0 если dry-run)."""
 
     # 1) Получаем XLSX bytes
@@ -450,6 +489,12 @@ def run(xlsx_path: Optional[str] = None, dry_run: bool = False) -> int:
         all_rows[cfg["instrument_type"]] = rows
         log.info(f"  → {cfg['label']:8s} ({cfg['instrument_type']}): {len(rows)} rows")
 
+    problems = validate(all_rows, expect)
+    for pr in problems:
+        log.error(f"STRICT: {pr}")
+    if strict and problems:
+        raise StrictError("; ".join(problems))
+
     if dry_run:
         log.info("DRY-RUN — БД не трогаем")
         for itype, rows in all_rows.items():
@@ -480,11 +525,16 @@ def main():
     p.add_argument("--xlsx", help="Локальный путь к XLSX (вместо скачивания)")
     p.add_argument("--dry-run", action="store_true", help="Не писать в БД")
     p.add_argument("--once", action="store_true", help="Single-shot (alias, и так по умолчанию)")
+    p.add_argument("--expect", help="Ожидаемый последний месяц файла, YYYY-MM")
+    p.add_argument("--strict", action="store_true", help="Не писать в БД, если файл не прошёл проверку")
     args = p.parse_args()
 
     try:
-        n = run(xlsx_path=args.xlsx, dry_run=args.dry_run)
+        n = run(xlsx_path=args.xlsx, dry_run=args.dry_run, expect=args.expect, strict=args.strict)
         sys.exit(0 if n > 0 or args.dry_run else 1)
+    except StrictError as e:
+        log.error(f"Файл не прошёл проверку, в БД не писал: {e}")
+        sys.exit(3)
     except Exception as e:
         log.exception(f"Fatal error: {e}")
         sys.exit(1)
