@@ -3,7 +3,8 @@
     python -m signals.cron_guard NAME --title "Справки СЧА · сканер" [--grace-min 30] -- cmd args...
 
 Правила (Вадим 11.12.2026: «все логи в бота, защиты от падений и левых уведомлений»):
-  • код 0 — норма; код 75 — «предыдущий запуск ещё идёт» (flock -n -E 75), тоже норма, не тревога;
+  • код 0 — норма; код 75 — «предыдущий запуск ещё идёт» (flock -E 75): не тревога и не «починился»,
+    но если замок занят дольше HUNG_H часов — тревога «висит»;
   • падение — тревога, только если команда падает дольше grace минут подряд (работе каждые 5 минут
     даём 30: рестарт БД при деплое валит пару запусков и проходит сам — 9 таких трейсов в логе СЧА);
   • тревога не чаще раза в сутки на крон; после тревоги — одно «✅ снова работает».
@@ -23,6 +24,7 @@ from datetime import datetime
 from signals import duty
 
 SKIP_RC = 75
+HUNG_H = 3      # замок занят дольше — процесс завис
 
 
 def _state_path(name: str):
@@ -71,7 +73,20 @@ def main() -> int:
 
     st = _load(a.name)
     now = time.time()
-    if rc in (0, SKIP_RC):
+    if rc == SKIP_RC:
+        # прошлый запуск ещё держит замок: не успех и не падение — счёт падений не трогаем,
+        # но если замок занят дольше HUNG_H, процесс завис — это тревога
+        st.setdefault("busy_since", now)
+        busy_h = (now - st["busy_since"]) / 3600
+        if busy_h >= HUNG_H and now - st.get("busy_alerted", 0) >= 24 * 3600:
+            if duty.notify(f"❌ <b>{duty.esc(a.title)}</b>: прошлый запуск висит уже {busy_h:.0f} ч "
+                           f"(замок занят) — новые не стартуют"):
+                st["busy_alerted"] = now
+        _save(a.name, st)
+        return 0
+    st.pop("busy_since", None)
+    st.pop("busy_alerted", None)
+    if rc == 0:
         if st.get("alerted"):
             duty.notify(f"✅ {duty.esc(a.title)} снова работает "
                         f"(падал с {datetime.fromtimestamp(st['since']).strftime('%d.%m %H:%M')} UTC, "
@@ -84,10 +99,10 @@ def main() -> int:
     long_enough = now - st["since"] >= a.grace_min * 60
     if long_enough and now - st.get("alerted", 0) >= 24 * 3600:
         last = "\n".join(tail)[-1500:]
-        duty.notify(f"❌ <b>{duty.esc(a.title)}</b> падает "
-                    f"с {datetime.fromtimestamp(st['since']).strftime('%d.%m %H:%M')} UTC "
-                    f"(запусков с ошибкой: {st['fails']}, код {rc})\n<pre>{duty.esc(last)}</pre>")
-        st["alerted"] = now
+        if duty.notify(f"❌ <b>{duty.esc(a.title)}</b> падает "
+                       f"с {datetime.fromtimestamp(st['since']).strftime('%d.%m %H:%M')} UTC "
+                       f"(запусков с ошибкой: {st['fails']}, код {rc})\n<pre>{duty.esc(last)}</pre>"):
+            st["alerted"] = now   # не дошло — попробуем в следующий запуск
     _save(a.name, st)
     return rc
 
