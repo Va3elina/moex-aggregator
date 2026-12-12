@@ -56,9 +56,12 @@ def layout(pdf: str):
     COMMA_THOUSANDS = n_comma > n_space
     cells = []
     pages = txt.split("\f")
+    info = subprocess.run(["pdfinfo", pdf], capture_output=True, text=True).stdout
+    m = re.search(r"^Pages:\s+(\d+)", info, re.M)
+    n_pdf = int(m.group(1)) if m else len(pages) - 1  # pdftotext ставит \f и после последней страницы
     ocr_pages = set()
     for i, pg in enumerate(pages):
-        if len(pg.strip()) < 40 and i < len(pages) - 1 or (len(pg.strip()) < 40 and pg.strip() == "" and i < 30):
+        if len(pg.strip()) < 40 and i < n_pdf:
             from ocr import ocr_page  # страница-картинка: распознаём
             t = ocr_page(pdf, i + 1)
             if len(t.strip()) >= 40:
