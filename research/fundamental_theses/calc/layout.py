@@ -1,0 +1,158 @@
+"""Раскладка отчёта: PDF → массив чисел с адресами. Версия 2 (12.12.2026).
+
+Каждое число получает адрес вида p6.l18.c2 (страница 6, строка 18 текста страницы, столбец 2)
+и всё, что нужно человеку и агенту, чтобы понять, что это за число:
+  label  — текст строки слева от чисел («Итого краткосрочные обязательства»),
+  header — подпись столбца из шапки таблицы («2024», «31 декабря 2023 года»),
+  value  — число как в документе (скобки → минус), scale — единицы со страницы («млн»).
+Агент дальше НЕ пишет чисел: он отвечает «total_assets.2024 = p7.l42.c1». Значение берёт код
+по адресу — опечатки и «вспомненных» цифр быть не может; проверить можно только сопоставление.
+
+Запуск: python3 -I layout.py отчёт.pdf > layout.json   (нужен pdftotext из poppler)
+"""
+from __future__ import annotations
+import json, re, subprocess, sys
+
+NUM = re.compile(r"(?<![\d.,])\(?-?(?:\d{1,3}(?:[ \u00a0]\d{3})+|\d+)(?:[.,]\d+)?\)?(?![\d])")
+SCALE = [("в тысячах", 1e3), ("тыс. руб", 1e3), ("в миллионах", 1e6), ("млн руб", 1e6),
+         ("в миллиардах", 1e9), ("млрд руб", 1e9)]
+YEAR = re.compile(r"(?:19|20)\d\d")
+
+
+COMMA_THOUSANDS = False  # выставляется в layout() по документу
+
+
+def _num(tok: str):
+    neg = tok.startswith("(") or tok.startswith("-")
+    t = tok.strip("()-").replace(" ", "").replace("\u00a0", "")
+    t = t.replace(",", "") if COMMA_THOUSANDS else t.replace(",", ".")
+    try:
+        v = float(t)
+    except ValueError:
+        return None
+    return -v if neg else v
+
+
+NUM_COMMA = re.compile(r"(?<![\d.,])\(?-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\)?(?![\d])")
+
+
+def _tokens(line: str):
+    """Числа в строке с позициями. Группы разрядов «101 900» (или «101,900») — одно число."""
+    out = []
+    for m in (NUM_COMMA if COMMA_THOUSANDS else NUM).finditer(line):
+        s = m.group(0).strip()
+        if not s or not any(ch.isdigit() for ch in s):
+            continue
+        out.append((m.start(), m.end(), s))
+    return out
+
+
+def layout(pdf: str):
+    global COMMA_THOUSANDS
+    txt = subprocess.run(["pdftotext", "-layout", pdf, "-"], capture_output=True, text=True, check=True).stdout
+    # «1,291,545» и «(61,439)» против «1 291 545»: что чаще в документе, то и разделитель разрядов
+    n_comma = len(re.findall(r"(?<![\d,])\d{1,3}(?:,\d{3})+(?![\d,])", txt))
+    n_space = len(re.findall(r"(?<![\d ])\d{1,3}(?: \d{3})+(?![\d])", txt))
+    COMMA_THOUSANDS = n_comma > n_space
+    cells = []
+    pages = txt.split("\f")
+    ocr_pages = set()
+    for i, pg in enumerate(pages):
+        if len(pg.strip()) < 40 and i < len(pages) - 1 or (len(pg.strip()) < 40 and pg.strip() == "" and i < 30):
+            from ocr import ocr_page  # страница-картинка: распознаём
+            t = ocr_page(pdf, i + 1)
+            if len(t.strip()) >= 40:
+                pages[i] = t
+                ocr_pages.add(i + 1)
+    global LAST_PAGES
+    LAST_PAGES = pages
+    for pno, page in enumerate(pages, 1):
+        lines = page.split("\n")
+        low = page.lower()
+        # единицы страницы — самое раннее упоминание (шапка формы), а не первое по списку:
+        # ниже на странице бывает «количество акций (в тысячах)» при отчёте в миллионах
+        hits = [(low.find(k), s) for k, s in SCALE if k in low]
+        scale = min(hits)[1] if hits else None
+        header = []  # [(центр, подпись)] — последняя строка с ≥2 годами
+        prev_text = ""
+        for lno, line in enumerate(lines, 1):
+            years = [(m.start() + 2, m.group(0)) for m in YEAR.finditer(line)]
+            toks = _tokens(line)
+            is_header = len(years) >= 2 and all(len(t[2]) <= 4 for t in toks if t[2] not in [y for _, y in years]) \
+                and len(toks) <= len(years) + 2
+            if is_header:
+                header = years
+                i = line.lower().find("прим")
+                if i >= 0:  # столбец номеров примечаний — чтобы «19» не стало значением 2024 года
+                    header = [(i + 2, "прим.")] + years
+                continue
+            if not toks:
+                prev_text = line.strip()
+                continue
+            first = toks[0][0]
+            dm = re.search(r"(?<=[\s.])[-–—](?=\s|$)", line)
+            if dm and dm.start() < first and re.search(r"[A-Za-zА-Яа-яЁё]", line[:dm.start()]):
+                first = dm.start()
+            label = line[:first].strip().rstrip(".… ").strip()
+            # подпись на две строки: «Чистые денежные средства, использованные» / « в операционной деятельности»
+            if prev_text and (not label or label[0].islower()):
+                label = (prev_text + " " + label).strip()
+            prev_text = ""
+            # номер примечания («Прим.») — короткое целое прямо после подписи, далеко от столбцов цифр
+            years_cols = [h for h in header if h[1] != "прим."]
+            note_pos = next((h[0] for h in header if h[1] == "прим."), None)
+            vals = []
+            for a, b, s in toks:
+                v = _num(s)
+                if v is None:
+                    continue
+                # номер примечания: целое ≤ 2 знаков под «Прим.»
+                if note_pos is not None and abs((a + b) / 2 - note_pos) <= 8 and re.fullmatch(r"\d{1,2}(?:[.,]\d{1,2}|\([a-zа-я]\))?", s):
+                    continue
+                vals.append((a, b, s, v))
+            # прочерк «-» в столбце = 0 (есть в любой отчётности)
+            for m in re.finditer(r"(?<=[\s.])[-–—](?=\s|$)", line):
+                if m.start() >= first:
+                    vals.append((m.start(), m.end(), m.group(0), 0.0))
+            vals.sort()
+            # на одно число больше, чем годов, и в шапке есть «Прим.» — крайнее левое короткое число
+            # это номер примечания, даже если он распознан криво («173» вместо «17.3»)
+            if (note_pos is not None and years_cols and len(vals) == len(years_cols) + 1
+                    and re.fullmatch(r"\d{1,4}[.,]?\d{0,2}", vals[0][2])):
+                vals = vals[1:]
+            for ci, (a, b, s, v) in enumerate(vals, 1):
+                col = None
+                if years_cols and len(vals) == len(years_cols):
+                    col = years_cols[ci - 1][1]          # столько чисел, сколько столбцов — по порядку
+                elif years_cols:
+                    j = min(range(len(years_cols)), key=lambda i: abs(years_cols[i][0] + 2 - b))
+                    if abs(years_cols[j][0] + 2 - b) <= 25:
+                        col = years_cols[j][1]           # иначе — по правому краю числа
+                cells.append({
+                    "addr": f"p{pno}.l{lno}.c{ci}", "page": pno, "line": lno,
+                    "label": label, "raw": s, "value": v, "scale": scale, "header": col,
+                    "x0": a, "x1": b, "ocr": pno in ocr_pages,
+                })
+    # распознанная страница без единиц (шапку закрыла печать) — единицы соседних страниц (формы идут подряд)
+    page_scale = {}
+    for c in cells:
+        if c["scale"] and not c["ocr"]:
+            page_scale.setdefault(c["page"], c["scale"])
+    for c in cells:
+        if c["scale"] is None:  # распознанная страница или форма без шапки (подписи картинкой, Северсталь 2025)
+            near = sorted(page_scale, key=lambda p: abs(p - c["page"]))
+            near = [p for p in near if abs(p - c["page"]) <= 3]
+            if near:
+                c["scale"] = page_scale[near[0]]
+                c["scale_from"] = f"p{near[0]}"
+    return cells
+
+
+LAST_PAGES = []
+
+if __name__ == "__main__":
+    # layout.py doc.pdf [text_out.txt] — второй аргумент: текст страниц (с распознанными картинками)
+    cells = layout(sys.argv[1])
+    if len(sys.argv) > 2:
+        open(sys.argv[2], "w").write("\f".join(LAST_PAGES))
+    json.dump(cells, sys.stdout, ensure_ascii=False, indent=0)

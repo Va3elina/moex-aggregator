@@ -1,0 +1,16 @@
+{"secid":"SGZH","standard":"МСФО","period_end":"2024-12-31","units":"млн руб.",
+ "source":"SGZH_2024_12_Y_МСФО.pdf (FM CDN), подписано 25.04.2025, стр. 5-8",
+ "extracted_by":"ручное чтение pdftotext -layout, проход 1",
+ "lines":{
+  "revenue":101900,"cost_of_sales":-76731,"operating_income":-4157,"depr_depl_amort":14167,
+  "interest_expense":-26513,"interest_income":2135,"earnings_wo_tax":-27686,"earnings":-22280,
+  "total_assets":206554,"current_assets":46777,"long_term_assets":159777,
+  "total_liabilities":205470,"current_liabilities":96047,"long_term_liabilities":109423,
+  "equity":1084,"cash_and_equiv":4641,
+  "current_debt":62923,"long_term_debt":89498,"current_lease":2779,"long_term_lease":10554,
+  "accounts_receivable":12444,"inventories":23332,"accounts_payable":24076,
+  "cfo":-12679,"cfi":-4968,"cff":11268,"net_change_in_cash":-6379,"capex":-9989,
+  "cash_paid_for_interest":-17055},
+ "comparative_2023_in_this_report":{"cfo":-9910,"cfi":-9447,"cff":4471,"capex":-7764,
+  "note":"ОДДС 2023 помечен * — реклассификация капрасходов из операционной в инвестиционную"}
+}
