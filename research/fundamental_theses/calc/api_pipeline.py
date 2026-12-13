@@ -1,0 +1,136 @@
+"""Конвейер чтения отчётов через API: Haiku по всем → проверка кодом → Sonnet (широкие страницы) по провалам.
+
+  ~/.venvs/fund/bin/python calc/api_pipeline.py submit 1        # этап 1: все раскладки без ответа → Haiku (batch)
+  ~/.venvs/fund/bin/python calc/api_pipeline.py collect 1       # забрать, оценить, записать status.csv
+  ~/.venvs/fund/bin/python calc/api_pipeline.py submit 2        # провалы этапа 1 → Sonnet, широкий отбор страниц
+  ~/.venvs/fund/bin/python calc/api_pipeline.py collect 2
+  ~/.venvs/fund/bin/python calc/api_pipeline.py load            # прошедшие → de/fundamentals.db (ответы агентов не трогает)
+Оценка: адреса существуют; баланс и деньги сходятся; есть основные поля. Ответ агента (answer_A.json) главнее.
+"""
+import csv, json, os, sqlite3, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+import de_db, api_reader
+
+DE = os.path.join(ROOT, "de")
+STAGES = {"1": ("claude-haiku-5-5", False, "answer_api_1.json"), "2": ("claude-sonnet-5-5", True, "answer_api_2.json")}
+CORE = ["total_assets", "equity", "earnings", "rental_income", "cfo", "cfi", "cff", "cash_and_equiv"]
+STATUS = os.path.join(DE, "batches", "status.csv")
+
+
+def companies():
+    return {r["slug"]: r for r in csv.DictReader(open(os.path.join(DE, "companies.csv")))}
+
+
+def docs():
+    for slug, r in companies().items():
+        w = os.path.join(DE, slug, "work")
+        if slug == "vonovia" or not os.path.isdir(w):
+            continue
+        for p in sorted(os.listdir(w)):
+            d = os.path.join(w, p)
+            if os.path.exists(os.path.join(d, "layout.json")) and os.path.getsize(os.path.join(d, "layout.json")) > 100:
+                yield slug, r["db_id"], p, d
+
+
+def evaluate(d, company, period, ans_name):
+    con = sqlite3.connect(":memory:")
+    src = sqlite3.connect(os.path.join(DE, "fundamentals.db"))
+    for (sql,) in src.execute("select sql from sqlite_master where type='table'"):
+        con.execute(sql)
+    try:
+        n, bad = de_db.load_answer(con, company, period, "2000-01-01", d, ans_name=ans_name)
+    except Exception as e:
+        return False, f"загрузка: {e}"
+    doc = f"{company}:{period}:pdf"
+    got = {f for (f,) in con.execute("select field from facts where doc_id=? and own=1", (doc,))}
+    miss = [f for f in CORE if f not in got]
+    ta = (con.execute("select value from facts where doc_id=? and field='total_assets' and own=1", (doc,)).fetchone() or [0])[0]
+    tol = max(1.0, abs(ta) * 0.002)
+    fails = [(k, own, round(v, 1)) for k, own, v in de_db.checks(con, company, doc) if abs(v) > tol]
+    quarterly_lite = period.startswith(("Q1", "9M", "Q3"))
+    ok = not bad and not fails and (len(miss) <= 1 or (quarterly_lite and len(miss) <= 4))
+    return ok, f"фактов {n}; нет {miss}; проверки {fails}; плохих адресов {len(bad)}"
+
+
+def read_status():
+    if not os.path.exists(STATUS):
+        return {}
+    return {r["dir"]: r for r in csv.DictReader(open(STATUS))}
+
+
+def write_status(st):
+    with open(STATUS, "w", newline="") as f:
+        w = csv.DictWriter(f, ["dir", "company", "period", "stage", "ok", "why"])
+        w.writeheader()
+        for r in st.values():
+            w.writerow(r)
+
+
+def submit(stage):
+    model, wide, out = STAGES[stage]
+    st = read_status()
+    if stage == "1":
+        todo = [d for s, c, p, d in docs() if not os.path.exists(os.path.join(d, out)) and d not in st]
+    else:
+        todo = [k for k, r in st.items() if r["ok"] != "1" and not os.path.exists(os.path.join(k, out))]
+    if not todo:
+        print("нечего отправлять"); return
+    tag = f"stage{stage}_{len(os.listdir(os.path.join(DE, 'batches'))) if os.path.isdir(os.path.join(DE, 'batches')) else 0}"
+    bid = api_reader.batch_submit(todo, model, tag, "medium", wide)
+    print(tag, bid, len(todo))
+
+
+def collect(stage):
+    model, wide, out = STAGES[stage]
+    st = read_status()
+    bdir = os.path.join(DE, "batches")
+    for fn in sorted(os.listdir(bdir)):
+        if not fn.startswith(f"stage{stage}_") or not fn.endswith(".json"):
+            continue
+        tag = fn[:-5]
+        meta = json.load(open(os.path.join(bdir, fn)))
+        if meta.get("collected"):
+            continue
+        res = api_reader.batch_collect(tag, out)
+        print(tag, res[0], res[1] if res[0] == "ended" else "")
+        if res[0] != "ended":
+            continue
+        meta["collected"] = True
+        json.dump(meta, open(os.path.join(bdir, fn), "w"), indent=1)
+    ids = {s: r["db_id"] for s, r in companies().items()}
+    for s, c, p, d in docs():
+        if not os.path.exists(os.path.join(d, out)):
+            continue
+        if d in st and st[d]["ok"] == "1":
+            continue
+        ok, why = evaluate(d, c, p, out)
+        st[d] = {"dir": d, "company": c, "period": p, "stage": stage, "ok": "1" if ok else "0", "why": why}
+    write_status(st)
+    n_ok = sum(1 for r in st.values() if r["ok"] == "1")
+    print(f"прошли {n_ok} из {len(st)}")
+
+
+def load():
+    st = read_status()
+    con = de_db.connect(os.path.join(DE, "fundamentals.db"))
+    n = 0
+    for d, r in st.items():
+        if r["ok"] != "1":
+            continue
+        slug = d.split(os.sep + "de" + os.sep)[-1].split(os.sep)[0] if os.sep + "de" + os.sep in d else d.split("/")[1]
+        if os.path.exists(os.path.join(d, "answer_A.json")):
+            continue  # эталон агента уже в базе
+        pub = {x["period"]: x["pub"] for x in csv.DictReader(open(os.path.join(DE, slug, "pubdates.csv")))}.get(r["period"])
+        if not pub:
+            print("нет даты публикации", d); continue
+        ans = STAGES[r["stage"]][2]
+        de_db.load_answer(con, r["company"], r["period"], pub, d, ans_name=ans)
+        n += 1
+    print("загружено документов", n)
+
+
+if __name__ == "__main__":
+    cmd, *rest = sys.argv[1:]
+    {"submit": lambda: submit(rest[0]), "collect": lambda: collect(rest[0]), "load": load}[cmd]()

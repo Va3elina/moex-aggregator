@@ -107,3 +107,16 @@ undiskontierte Tilgungen/Zinsen по годам) и опиши в notes; нет 
 - Блок company у этих компаний: `co_ltv` (LTV), `co_ffo1` (FFO I), `co_epra_ntA` / `co_epra_nrv` (EPRA NTA/NRV на акцию),
   `co_icr` (ICR), `co_unencumbered` (Unencumbered assets ratio, %), `co_rating` (текст рейтинга S&P, если в отчёте),
   `co_units` (число квартир/юнитов), `co_vacancy` (EPRA vacancy).
+
+## Уточнения после второго пилота (6 компаний, 13.12.2026)
+- Порядок столбцов бывает «квартал, потом с начала года» (LEG H1: Q2 24, Q2 23, H1 24, H1 23) — бери накопленный.
+- Конвертируемые облигации (Wandelanleihen / convertible bonds) и обычные облигации — часть долга, списком с банками.
+- `cfo` — «Cashflow aus betrieblicher Geschäftstätigkeit» (после процентов и налогов), а не «Operativer Cashflow».
+- `current_assets` / `current_liabilities` — именованная строка как есть; в notes — входит ли в неё held for sale.
+- `rental_income`: если «Revenue» включает продажи квартир/девелопмент/услуги — бери Revenue, а чистую аренду
+  (Nettokaltmiete / rental income без коммуналки) клади в company.co_rental_pure с адресом.
+- `da` нет в ОПУ (ОПУ по функциям) → `not_found`, адрес из ОДДС — в company.co_da_cf.
+- Finance costs явно не проценты (обесценения, переоценка инвестиций) → в notes, адрес «чистых» процентов из ОДДС/примечаний, если есть.
+- Аудитор отказался выразить мнение / оговорка → company.co_audit_flag (текст, страница).
+- Сноска, склеенная с числом («133,51)» = 133,5 + сноска 1), → не брать такую ячейку, в notes.
+- EPRA NAV до 2020 → co_epra_nrv с label «EPRA NAV»; NTA ещё не публиковался.
