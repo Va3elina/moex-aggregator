@@ -63,3 +63,28 @@ INSTANT = {"investment_property", "total_assets", "current_assets", "equity", "e
 # База хранит как ESEF: расход/отток > 0. Значение из PDF для этих полей умножается на −1.
 EXPENSE_FIELDS = {"da", "interest_expense", "income_tax", "capex_property", "capex_other", "acquisitions",
                   "cash_paid_for_interest", "dividends_paid", "debt_repaid"}
+
+
+# ── Поправки по компаниям (ESEF): своё расширение словаря у каждой компании, префикс меняется по годам
+#    (AT1:/at1:/abz_tn:), поэтому здесь ЛОКАЛЬНЫЕ имена (после «:»), сравнение без учёта регистра.
+#    Применяются только к своей компании — для Vonovia no-op. Знак расширенных понятий — как в отчёте
+#    (оттоки обычно отрицательные) → для EXPENSE_FIELDS берётся модуль (сверено с PDF при пилоте).
+_DEBT_NC = ["NoncurrentPortionOfNoncurrentBondsIssued", "NoncurrentPortionOfNoncurrentLoansReceived",
+            "NoncurrentPortionOfNoncurrentSecuredBankLoansReceived", "StraightAndConvertibleBonds",
+            "StraightBonds", "ConvertibleBond"]
+_DEBT_C = ["CurrentPortionOfLongtermBorrowings", "CurrentBondsIssuedAndCurrentPortionOfNoncurrentBondsIssued"]
+_INT_PAID = ["InterestAndOtherFinancialExpensesPaidNet", "InterestOtherFinancialExpensesNet",
+             "FinanceExpensesAndOtherFinancialResultsPaidNetClassifiedAsFinancingActivities"]
+_CAPEX = ["AcquisitionsOfInvestmentPropertyAndInvesteesInvestmentInCapexAndAdvancesPaid",
+          "AcquisitionsInvestmentPropertyInvesteesInvestmentCapexAdvancesPaid",
+          "AcquisitionsInvestmentPropertyCapexAdvancesPaidNetClassifiedAsInvestingActivities",
+          "AcquisitionsInvestmentPropertyCapexAdvancesPaidNet"]
+_AROUNDTOWN_GROUP = {
+    "rental_income": ("FIRST", ["Revenue"]),            # выручка = аренда + операционные платежи жильцов
+    "interest_expense": ("FIRST", ["FinanceCosts", "InterestExpense"]),
+    "long_term_debt": ("SUM", _DEBT_NC),
+    "current_debt": ("SUM", _DEBT_C),
+    "cash_paid_for_interest": ("FIRST", _INT_PAID),
+    "capex_property": ("FIRST", _CAPEX),
+}
+FIELDS_CO = {"AT1": _AROUNDTOWN_GROUP, "GYC": _AROUNDTOWN_GROUP, "ADJ": _AROUNDTOWN_GROUP}

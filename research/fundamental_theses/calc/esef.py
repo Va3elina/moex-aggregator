@@ -55,6 +55,11 @@ def read_contexts(root):
 def facts_from_xhtml(data):
     root = ET.fromstring(data)
     ctx = read_contexts(root)
+    # unitRef бывает непрозрачным id (idu_f7b3f1d, GCP 2021) — разворачиваем в меру (iso4217:EUR)
+    units = {}
+    for u in root.iter(f"{{{NS['xbrli']}}}unit"):
+        ms = [m.text.strip() for m in u.iter(f"{{{NS['xbrli']}}}measure") if m.text]
+        units[u.get("id")] = "/".join(ms) or u.get("id")
     out = []
     for e in root.iter(f"{{{NS['ix']}}}nonFraction"):
         if e.get("{http://www.w3.org/2001/XMLSchema-instance}nil") == "true":
@@ -64,7 +69,7 @@ def facts_from_xhtml(data):
         if e.get("sign") == "-":
             v = -v
         st, en, ins, dims = ctx.get(e.get("contextRef"), ("", "", "", "?"))
-        out.append(dict(concept=e.get("name"), value=v, unit=e.get("unitRef"), start=st, end=en,
+        out.append(dict(concept=e.get("name"), value=v, unit=units.get(e.get("unitRef"), e.get("unitRef")), start=st, end=en,
                         instant=ins, dims=dims, decimals=e.get("decimals"), id=e.get("id") or ""))
     return out
 

@@ -89,3 +89,21 @@
 Пустая ячейка корзины — просто не указывай год. Самопроверка: сумма корзин строки = номинал; сумма строк = итог
 (расхождение ≤ 0,2). Нет такой таблицы — найди ближайшую по смыслу (сроки финансовых обязательств, Liquiditätsrisiko:
 undiskontierte Tilgungen/Zinsen по годам) и опиши в notes; нет ничего — `ok: false`.
+
+## Отчёты на английском (Aroundtown, Grand City, Adler — Люксембург)
+Те же поля, английские названия строк:
+- rental_income — «Rental and operating income» / «Revenue» (у группы Aroundtown выручка = аренда + операционные платежи);
+  если есть отдельная «Net rental income» — это НЕ rental_income (там уже вычтены расходы), пиши в notes.
+- fair_value_change — «Property revaluations and capital gains» / «Change in fair value of investment properties».
+- interest_expense — «Finance expenses» / «Interest expenses»; «Other financial results» — НЕ сюда.
+- cash_paid_for_interest — «Interest and other financial expenses paid, net» / «Interest paid».
+- long_term_debt — сумма: «Loans and borrowings» (non-current) + «Straight bonds» + «Convertible bonds»
+  (+ «Bonds» non-current) — списком адресов; current_debt — «Current portion of long-term loans» + текущая часть
+  облигаций («Straight bonds - current»).
+- capex_property — «Acquisitions of investment property, investment in capex and advances paid».
+- **Бессрочные гибридные облигации** («Perpetual notes», «Equity attributable to perpetual notes investors») стоят
+  ВНУТРИ капитала — не включай их в долг; отдельно в блок company: `co_perpetual_notes` (адрес). Это важно: по смыслу
+  это почти долг с купоном, но по МСФО капитал.
+- Блок company у этих компаний: `co_ltv` (LTV), `co_ffo1` (FFO I), `co_epra_ntA` / `co_epra_nrv` (EPRA NTA/NRV на акцию),
+  `co_icr` (ICR), `co_unencumbered` (Unencumbered assets ratio, %), `co_rating` (текст рейтинга S&P, если в отчёте),
+  `co_units` (число квартир/юнитов), `co_vacancy` (EPRA vacancy).

@@ -14,7 +14,7 @@ import sqlite3
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from de_dict import EXPENSE_FIELDS, FIELDS, INSTANT  # noqa: E402
+from de_dict import EXPENSE_FIELDS, FIELDS, FIELDS_CO, INSTANT  # noqa: E402
 from esef import facts_from_zip  # noqa: E402
 
 SCHEMA = """
@@ -54,9 +54,15 @@ def load_esef(con, company, period, pub, zpath):
     doc_id = f"{company}:{period}:esef"
     con.execute("insert or replace into documents values(?,?,?,?,?,?,?,?,?)",
                 (doc_id, company, period, kind, ps, pe, pub, os.path.basename(zpath), "esef"))
-    facts = [f for f in facts_from_zip(zpath) if f["dims"] == "" and f["unit"] and "EUR" in f["unit"].upper()]
+    facts = [f for f in facts_from_zip(zpath)
+             if f["dims"] == "" and f["unit"] and f["unit"].upper().split(":")[-1] == "EUR"]  # не €/акцию
+    co = FIELDS_CO.get(company, {})
+    if co:  # расширенные понятия компании — по локальному имени; копия факта, оригинал остаётся для общих полей
+        canon = {c.lower(): c for _, cs in co.values() for c in cs}
+        facts += [dict(f, concept=canon[f["concept"].split(":")[-1].lower()]) for f in facts
+                  if f["concept"].split(":")[-1].lower() in canon]
     n = 0
-    for field, (mode, concepts) in FIELDS.items():
+    for field, (mode, concepts) in {**FIELDS, **co}.items():
         inst = field in INSTANT
         groups = {}
         for c in concepts:
@@ -76,6 +82,8 @@ def load_esef(con, company, period, pub, zpath):
             else:
                 c = next(c for c in concepts if c in byc)
                 val, addr = float(byc[c]["value"]), byc[c]["id"] or c
+            if field in co and field in EXPENSE_FIELDS:
+                val = abs(val)
             own = int((ins or en) == pe and (inst or st == ps))
             con.execute("insert or replace into facts values(?,?,?,?,?,?,?,?,?,?,?)",
                         (company, field, st, en, ins, val / 1e6, "EUR", doc_id, "esef", addr, own))
