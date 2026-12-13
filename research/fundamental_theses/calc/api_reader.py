@@ -90,12 +90,70 @@ SYSTEM_TAIL = """
 ## Ты работаешь без инструментов
 Тебе дали только выбранные кодом страницы: для каждой — текст (pdftotext -layout) и список ячеек с адресами.
 Ячейки строки: `c<n>=<как напечатано>[шапка столбца]`. Адрес ячейки = p<стр>.l<строка>.c<n>.
-Верни ТОЛЬКО один JSON-объект ответа (формат из раздела «Ответ»), без пояснений вокруг, без ```.
-Поля `lines` — адреса строк форм (cur и prev). Несколько строк на одно поле — список адресов.
-Нет строки на данных страницах → `not_found` с причиной. Не выдумывай адреса: только из списков ячеек.
+Ответ — строго по заданной схеме (формат API, не раздел «Ответ» выше): lines — по записи на КАЖДОЕ поле словаря, в записи списки адресов cur и prev
+(одна строка — один адрес; несколько строк на поле — несколько адресов) и missing_reason, если списки пусты.
+Нет строки на данных страницах → пустые списки и причина. Не выдумывай адреса: только из списков ячеек.
+company: адрес числа + label (как называется в отчёте, единицы). co_* из словаря выше: co_perpetual_notes → perpetual_notes,
+co_icr → icr, co_unencumbered → unencumbered, co_rental_pure → rental_pure, co_da_cf → da_cf, co_ltv → ltv, co_ffo1 → ffo.
+audit_flag: ТОЛЬКО отказ аудитора от мнения, отрицательное или модифицированное мнение, «going concern»-оговорка —
+текст со страницей. Обычный неаудированный промежуточный отчёт — это норма, пусто.
+unsure: только ИМЕНА полей (как в словаре, без пояснений), где ты не уверен, что адрес верный: не тот столбец, не та
+строка, другие единицы. Не ставь сюда поле лишь потому, что строка называется иначе или ты следовал правилу словаря —
+это пиши в notes. Лучше честно отметить сомнение, чем угадать: такой отчёт перепроверит другая модель.
 Минус, стоящий отдельной ячейкой «–» прямо перед числом, код учитывает сам — адрес ставь на число.
 Добавь в notes короткие самопроверки (актив = пассив, cfo+cfi+cff = изменение денег) по числам из ячеек.
 """
+
+
+LINE_FIELDS = ["rental_income", "revenue_property_mgmt", "fair_value_change", "da", "interest_income", "interest_expense",
+               "earnings_wo_tax", "income_tax", "earnings", "investment_property", "total_assets", "current_assets",
+               "equity", "equity_parent", "total_liabilities", "current_liabilities", "cash_and_equiv", "long_term_debt",
+               "current_debt", "long_term_lease", "current_lease", "deferred_tax_liab", "goodwill_intangibles",
+               "cfo", "cfi", "cff", "net_change_in_cash", "capex_property", "capex_other", "acquisitions",
+               "disposals_proceeds", "cash_paid_for_interest", "dividends_paid", "debt_raised", "debt_repaid", "equity_raised"]
+CO_FIELDS = ["ffo", "adj_ebitda", "ltv", "nta_per_share", "fair_value_portfolio", "units", "vacancy",
+             "perpetual_notes", "icr", "unencumbered", "rental_pure", "da_cf"]
+_ADDRS = {"type": "array", "items": {"type": "string"}}
+SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "required": ["lines", "company", "audit_flag", "unsure", "self_check", "notes"],
+    "properties": {
+        "lines": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["field", "cur", "prev", "missing_reason"],
+            "properties": {"field": {"type": "string", "enum": LINE_FIELDS}, "cur": _ADDRS, "prev": _ADDRS,
+                           "missing_reason": {"type": "string"}}}},
+        "company": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["field", "cur", "label"],
+            "properties": {"field": {"type": "string", "enum": CO_FIELDS}, "cur": _ADDRS, "label": {"type": "string"}}}},
+        "audit_flag": {"type": "string"},
+        "unsure": {"type": "array", "items": {"type": "string"}},
+        "self_check": {"type": "string"},
+        "notes": {"type": "array", "items": {"type": "string"}},
+    },
+}
+
+
+def to_answer(j):
+    """Строгий ответ модели → формат answer_A.json (lines/company/not_found/notes)."""
+    if isinstance(j.get("lines"), dict):  # старый свободный формат (пачки до строгой схемы)
+        return j
+    ans = {"lines": {}, "company": {}, "not_found": {}, "notes": list(j.get("notes", [])), "ok": True}
+    got = {d["field"]: d for d in j["lines"]}
+    for f in LINE_FIELDS:
+        d = got.get(f, {"cur": [], "prev": [], "missing_reason": "поле не возвращено"})
+        cols = {c: (d[c][0] if len(d[c]) == 1 else d[c]) for c in ("cur", "prev") if d.get(c)}
+        if cols:
+            ans["lines"][f] = cols
+        else:
+            ans["not_found"][f] = d.get("missing_reason") or "нет"
+    for d in j["company"]:
+        f = d["field"]
+        if d.get("cur"):
+            ans["company"][f] = {"cur": d["cur"][0], "label": d.get("label", "")}
+    ans["unsure"] = j.get("unsure", [])
+    ans["audit_flag"] = j.get("audit_flag", "")
+    ans["notes"].append("самопроверка: " + j.get("self_check", ""))
+    return ans
 
 
 def system_prompt():
@@ -114,7 +172,7 @@ def build_request(wdir, model, effort="medium", wide=False):
         model=model, max_tokens=32000,
         system=[{"type": "text", "text": system_prompt(), "cache_control": {"type": "ephemeral"}}],
         messages=[{"role": "user", "content": user}],
-        output_config={"effort": effort},
+        output_config={"effort": effort, "format": {"type": "json_schema", "schema": SCHEMA}},
     )
     return params, pages
 
@@ -138,7 +196,7 @@ def one(wdir, model, out="answer_api.json", effort="medium"):
     t = time.time()
     with cl.messages.stream(**params) as st:
         msg = st.get_final_message()
-    ans = parse(text_of(msg))
+    ans = to_answer(parse(text_of(msg)))
     ans["_api"] = {"model": model, "pages": pages, "usage": msg.usage.model_dump(), "sec": round(time.time() - t)}
     json.dump(ans, open(os.path.join(wdir, out), "w"), ensure_ascii=False, indent=1)
     return ans
@@ -176,7 +234,7 @@ def batch_collect(tag, out="answer_api.json"):
             res["err"].append((meta["dir"], r.result.type))
             continue
         try:
-            ans = parse(text_of(r.result.message))
+            ans = to_answer(parse(text_of(r.result.message)))
         except Exception as e:
             res["err"].append((meta["dir"], f"json: {e}"))
             continue

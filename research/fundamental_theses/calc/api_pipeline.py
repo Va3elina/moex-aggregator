@@ -7,7 +7,7 @@
   ~/.venvs/fund/bin/python calc/api_pipeline.py load            # прошедшие → de/fundamentals.db (ответы агентов не трогает)
 Оценка: адреса существуют; баланс и деньги сходятся; есть основные поля. Ответ агента (answer_A.json) главнее.
 """
-import csv, json, os, sqlite3, sys
+import csv, json, os, re, sqlite3, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
@@ -50,6 +50,10 @@ def evaluate(d, company, period, ans_name):
     tol = max(1.0, abs(ta) * 0.002)
     fails = [(k, own, round(v, 1)) for k, own, v in de_db.checks(con, company, doc) if abs(v) > tol]
     quarterly_lite = period.startswith(("Q1", "9M", "Q3"))
+    unsure = " ".join(json.load(open(os.path.join(d, ans_name))).get("unsure", []))
+    shaky = [f for f in CORE + ["interest_expense", "long_term_debt", "current_debt"] if re.search(rf"\b{f}\b", unsure)]
+    if shaky:
+        return False, f"модель не уверена: {shaky}; нет {miss}; проверки {fails}"
     ok = not bad and not fails and (len(miss) <= 1 or (quarterly_lite and len(miss) <= 4))
     return ok, f"фактов {n}; нет {miss}; проверки {fails}; плохих адресов {len(bad)}"
 
