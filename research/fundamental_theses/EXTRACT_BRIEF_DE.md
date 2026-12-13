@@ -1,0 +1,73 @@
+# Инструкция чтецу: немецкий МСФО-отчёт (Konzernabschluss / Zwischenbericht) → адреса
+
+Работа та же, что в `EXTRACT_BRIEF.md` (прочитай его разделы «Что тебе дают», «Несколько строк», «Ловушки»,
+«Самопроверка»): **чисел не пишешь, только адреса** из `layout.json`. Отличия — ниже.
+
+## Что дают
+Папка документа: `layout.json`, `text.txt`, `meta.json` (компания, период вида FY2018 / H12016 / Q12015 / 9M2019).
+Числа в немецком формате уже переведены (`raw` «1.559,0» → `value` 1559.0). Минус бывает тире «–».
+
+## Столбцы: `cur` и `prev` вместо годов
+- `cur` — период самого отчёта: для ОПУ и потоков — с начала года до конца периода (9M2019 = 01.01–30.09.2019);
+  для баланса — на конец периода.
+- `prev` — столбец сравнения: ОПУ и потоки — тот же период прошлого года; баланс — **31.12 прошлого года**
+  (так в промежуточных отчётах), для годового — 31.12 прошлого года.
+- Квартальные отчёты иногда дают **отдельно квартал** (Q3 = 01.07–30.09) рядом с 9M. Бери только накопленный с
+  начала года столбец; квартальный — нет.
+- Порядок столбцов бывает «прошлый, текущий» — смотри `header` и шапку в `text.txt`.
+
+## Словарь (имена полей как в базе; ESEF-понятие для справки)
+ОПУ (Konzern-Gewinn- und Verlustrechnung):
+- `rental_income` — Mieteinnahmen (RentalIncomeFromInvestmentProperty)
+- `revenue_property_mgmt` — Umsatzerlöse aus der Bewirtschaftung, если строка есть
+- `fair_value_change` — Ergebnis aus der Bewertung von Investment Properties (переоценка недвижимости)
+- `da` — Abschreibungen und Wertminderungen (строка ОПУ)
+- `interest_income` — Zinserträge; `interest_expense` — Zinsaufwand (строка ОПУ; знак как напечатан)
+- `earnings_wo_tax` — Ergebnis vor Steuern (EBT); `income_tax` — Ertragsteuern
+- `earnings` — Periodenergebnis (итог, до деления на акционеров и неконтрольные доли)
+
+Баланс (Konzernbilanz):
+- `investment_property` — Investment Properties; `total_assets` — Summe Aktiva; `current_assets` — kurzfristige Vermögenswerte
+- `equity` — Summe Eigenkapital (вкл. Anteile anderer Gesellschafter); `equity_parent` — Eigenkapital der Anteilseigner
+- `total_liabilities` — Summe Schulden/Verbindlichkeiten, если строка есть (нет → `not_found`, код сложит)
+- `current_liabilities` — kurzfristige Schulden
+- `cash_and_equiv` — Zahlungsmittel und Zahlungsmitteläquivalente (строка баланса)
+- `long_term_debt` / `current_debt` — originäre finanzielle Verbindlichkeiten (langfristig / kurzfristig). В старых
+  отчётах может называться «Finanzverbindlichkeiten» / «Verbindlichkeiten gegenüber Kreditinstituten» + «Anleihen» —
+  тогда список адресов. Без деривативов и аренды.
+- `long_term_lease` / `current_lease` — Verbindlichkeiten aus Leasing (с 2019, IFRS 16)
+- `deferred_tax_liab` — passive latente Steuern; `goodwill_intangibles` — immaterielle Vermögenswerte (вкл. Goodwill)
+
+Потоки (Kapitalflussrechnung):
+- `cfo` / `cfi` / `cff` — Cashflow aus der betrieblichen / Investitions- / Finanzierungstätigkeit
+- `net_change_in_cash` — Nettoveränderung der Zahlungsmittel
+- `capex_property` — Auszahlungen für Investitionen in Investment Properties
+- `capex_other` — Auszahlungen für Investitionen in Sachanlagen und immaterielle Vermögenswerte (список, если несколько)
+- `acquisitions` — Auszahlungen für den Erwerb von Anteilen an Unternehmen / Tochterunternehmen
+- `disposals_proceeds` — Einzahlungen aus dem Verkauf von Investment Properties (и zur Veräußerung gehaltener)
+- `cash_paid_for_interest` — gezahlte Zinsen; `dividends_paid` — Dividendenzahlung an Aktionäre der Vonovia/Gesellschaft
+- `debt_raised` / `debt_repaid` — Einzahlungen aus der Aufnahme / Auszahlungen für die Tilgung von Finanzverbindlichkeiten
+- `equity_raised` — Einzahlungen aus Kapitalerhöhung
+
+Показатели компании (таблица «Ausgewählte Kennzahlen» / «Kennzahlen» в начале отчёта) → блок `company`:
+`ffo` (FFO 1 / Group FFO; с 2024 не публикуется), `adj_ebt` (Adjusted EBT, с 2024), `adj_ebitda` (Adjusted EBITDA Total / bereinigtes EBITDA), `ltv` (LTV, %),
+`nta_per_share` (EPRA NTA / NAV je Aktie), `fair_value_portfolio` (Verkehrswert des Immobilienbestands), `units`
+(собственные квартиры — «eigene Wohnungen»; все управляемые — в `label`), `vacancy` (Leerstandsquote, %). Брать `cur`; название показателя в отчёте —
+в `notes` (компания меняла определения: FFO 1 → Group FFO в 2022, EPRA NAV → NTA в 2020).
+
+## Ответ
+```json
+{"document": "...", "period": "9M2019",
+ "lines":   {"rental_income": {"cur": "p20.l9.c2", "prev": "p20.l9.c1"}},
+ "company": {"ffo": {"cur": "p2.l14.c1", "label": "FFO 1"}},
+ "not_found": {"revenue_property_mgmt": "строки нет до 2023"},
+ "notes": [], "ok": true}
+```
+Самопроверка: Summe Aktiva = Summe Passiva; деньги начало + изменение (+ курс) = деньги конец; cfo+cfi+cff = изменение.
+
+## Уточнения после пилота (13.12.2026)
+- Знак — как напечатано; код сам приведёт расходы к одному знаку. Не меняй знак и не бери модуль.
+- Старые отчёты: только «Finanzerträge / Finanzaufwendungen» → бери их как `interest_income` / `interest_expense`, в `notes`.
+- `dividends_paid`: если строка общая (акционеры + неконтрольные доли) — бери её, в `notes`.
+- `net_change_in_cash`: итог «gesamt» (вся группа), не только продолжающаяся деятельность.
+- Столбец «Anhang/Ziffer» сдвигает номера `c` — проверяй, что адрес указывает на число нужного года (`header`).

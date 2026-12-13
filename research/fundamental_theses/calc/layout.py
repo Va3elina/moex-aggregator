@@ -11,7 +11,7 @@
 Запуск: python3 -I layout.py отчёт.pdf > layout.json   (нужен pdftotext из poppler)
 """
 from __future__ import annotations
-import json, re, subprocess, sys
+import json, os, re, subprocess, sys
 
 NUM = re.compile(r"(?<![\d.,])\(?-?(?:\d{1,3}(?:[ \u00a0]\d{3})+|\d+)(?:[.,]\d+)?\)?(?![\d])")
 SCALE = [("в тысячах", 1e3), ("тыс. руб", 1e3), ("в миллионах", 1e6), ("млн руб", 1e6),
@@ -20,12 +20,23 @@ YEAR = re.compile(r"(?:19|20)\d\d")
 
 
 COMMA_THOUSANDS = False  # выставляется в layout() по документу
+DOT_THOUSANDS = False    # немецкий формат «1.234,5» и «-1.559» (минус дефисом или тире) — только если он преобладает
+SCALE_DE = [("in teur", 1e3), ("teur", 1e3), ("in tsd. €", 1e3), ("tsd. €", 1e3), ("in t€", 1e3), ("t€", 1e3), ("in mio. €", 1e6), ("mio. €", 1e6),
+            ("in € mio", 1e6), ("€ million", 1e6), ("in millionen", 1e6), ("in mrd. €", 1e9)]
+NUM_DOT = re.compile(r"(?<![\d.,])[-–−]?\(?(?:\d{1,3}(?:,\d{3})+,\d+|\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?\)?(?![\d])")
 
 
 def _num(tok: str):
-    neg = tok.startswith("(") or tok.startswith("-")
-    t = tok.strip("()-").replace(" ", "").replace("\u00a0", "")
-    t = t.replace(",", "") if COMMA_THOUSANDS else t.replace(",", ".")
+    neg = tok.startswith("(") or tok.startswith("-") or (DOT_THOUSANDS and tok[:1] in "–−")
+    t = tok.strip("()-–−").replace(" ", "").replace("\u00a0", "")
+    if DOT_THOUSANDS:
+        if t.count(",") >= 2:  # «-1,070,3» (Vonovia 9M2019): запятые — тысячи, последняя — десятичная
+            i = t.rfind(",")
+            t = t[:i].replace(",", "") + "." + t[i + 1:]
+        else:
+            t = t.replace(".", "").replace(",", ".")
+    else:
+        t = t.replace(",", "") if COMMA_THOUSANDS else t.replace(",", ".")
     try:
         v = float(t)
     except ValueError:
@@ -39,7 +50,7 @@ NUM_COMMA = re.compile(r"(?<![\d.,])\(?-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\)?
 def _tokens(line: str):
     """Числа в строке с позициями. Группы разрядов «101 900» (или «101,900») — одно число."""
     out = []
-    for m in (NUM_COMMA if COMMA_THOUSANDS else NUM).finditer(line):
+    for m in (NUM_DOT if DOT_THOUSANDS else NUM_COMMA if COMMA_THOUSANDS else NUM).finditer(line):
         s = m.group(0).strip()
         if not s or not any(ch.isdigit() for ch in s):
             continue
@@ -48,12 +59,16 @@ def _tokens(line: str):
 
 
 def layout(pdf: str):
-    global COMMA_THOUSANDS
+    global COMMA_THOUSANDS, DOT_THOUSANDS
     txt = subprocess.run(["pdftotext", "-layout", pdf, "-"], capture_output=True, text=True, check=True).stdout
     # «1,291,545» и «(61,439)» против «1 291 545»: что чаще в документе, то и разделитель разрядов
     n_comma = len(re.findall(r"(?<![\d,])\d{1,3}(?:,\d{3})+(?![\d,])", txt))
     n_space = len(re.findall(r"(?<![\d ])\d{1,3}(?: \d{3})+(?![\d])", txt))
     COMMA_THOUSANDS = n_comma > n_space
+    n_dot = len(re.findall(r"(?<![\d.])\d{1,3}(?:\.\d{3})+(?:,\d+)?(?![\d.])", txt)) + len(re.findall(r"(?<![\d.,])\d+,\d(?![\d.,])", txt))
+    DOT_THOUSANDS = n_dot > 2 * max(n_comma, n_space)
+    if DOT_THOUSANDS:
+        COMMA_THOUSANDS = False
     cells = []
     pages = txt.split("\f")
     info = subprocess.run(["pdfinfo", pdf], capture_output=True, text=True).stdout
@@ -61,7 +76,7 @@ def layout(pdf: str):
     n_pdf = int(m.group(1)) if m else len(pages) - 1  # pdftotext ставит \f и после последней страницы
     ocr_pages = set()
     for i, pg in enumerate(pages):
-        if len(pg.strip()) < 40 and i < n_pdf:
+        if len(pg.strip()) < 40 and i < n_pdf and not os.environ.get("LAYOUT_NO_OCR"):
             from ocr import ocr_page  # страница-картинка: распознаём
             t = ocr_page(pdf, i + 1)
             if len(t.strip()) >= 40:
@@ -74,7 +89,7 @@ def layout(pdf: str):
         low = page.lower()
         # единицы страницы — самое раннее упоминание (шапка формы), а не первое по списку:
         # ниже на странице бывает «количество акций (в тысячах)» при отчёте в миллионах
-        hits = [(low.find(k), s) for k, s in SCALE if k in low]
+        hits = [(low.find(k), s) for k, s in (SCALE_DE if DOT_THOUSANDS else SCALE) if k in low]
         scale = min(hits)[1] if hits else None
         header = []  # [(центр, подпись)] — последняя строка с ≥2 годами
         prev_text = ""
@@ -86,6 +101,9 @@ def layout(pdf: str):
             if is_header:
                 header = years
                 i = line.lower().find("прим")
+                if DOT_THOUSANDS and i < 0:
+                    mm = re.search(r"\b(anhang|ziffer|textziffer|tz\.|note)\b", line.lower())
+                    i = mm.start() if mm else -1
                 if i >= 0:  # столбец номеров примечаний — чтобы «19» не стало значением 2024 года
                     header = [(i + 2, "прим.")] + years
                 continue
