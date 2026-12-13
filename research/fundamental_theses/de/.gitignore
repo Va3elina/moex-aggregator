@@ -7,3 +7,5 @@
 */px*.json
 */metrics.csv
 */series_*.csv
+*/maturity.csv
+macro/

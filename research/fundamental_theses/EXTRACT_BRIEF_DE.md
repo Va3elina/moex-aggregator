@@ -71,3 +71,21 @@
 - `dividends_paid`: если строка общая (акционеры + неконтрольные доли) — бери её, в `notes`.
 - `net_change_in_cash`: итог «gesamt» (вся группа), не только продолжающаяся деятельность.
 - Столбец «Anhang/Ziffer» сдвигает номера `c` — проверяй, что адрес указывает на число нужного года (`header`).
+
+## Режим M: график погашений долга (только годовые отчёты)
+Таблица в Konzernanhang (примечаниях): «Fälligkeiten und Durchschnittszinssätze der Nominalverpflichtungen» /
+«Die Tilgung der Nominalverpflichtungen verteilt sich wie folgt» (в 2025 — p275). Бывает в старых отчётах под именем
+«Restlaufzeiten» / «Fälligkeitsstruktur» / «Finanzverbindlichkeiten nach Laufzeiten». Рядом — та же таблица за
+прошлый год («Im Vorjahr…») — бери только ТЕКУЩИЙ год отчёта.
+Ответ `answer_M.json`:
+```json
+{"document": "...", "period": "FY2025", "page": 275,
+ "rows": [{"label": "Unternehmensanleihe (EMTN)", "nominal": "p275.l20.c1", "end_year": "p275.l20.c2",
+           "coupon": "p275.l20.c3", "buckets": {"2026": "p275.l20.c4", "2027": "...", "ab 2031": "..."}}],
+ "total": {"nominal": "...", "buckets": {"2026": "...", "...": "..."}},
+ "bucket_years": ["2026","2027","2028","2029","2030","ab 2031"],
+ "notes": [], "ok": true}
+```
+Пустая ячейка корзины — просто не указывай год. Самопроверка: сумма корзин строки = номинал; сумма строк = итог
+(расхождение ≤ 0,2). Нет такой таблицы — найди ближайшую по смыслу (сроки финансовых обязательств, Liquiditätsrisiko:
+undiskontierte Tilgungen/Zinsen по годам) и опиши в notes; нет ничего — `ok: false`.
