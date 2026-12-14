@@ -28,7 +28,7 @@ SCALE_DE = [("in teur", 1e3), ("teur", 1e3), ("in tsd. €", 1e3), ("tsd. €", 
 # давали scale=None, и числа в тысячах/евро грузились как миллионы (14.12.2026, ~290 немецких документов).
 _E = r"(?:eur|€|euro|euros)"
 SCALE_EU = [(re.compile(x), s) for x, s in [
-    (_E + r"\s*['’`]\s*000", 1e3), (r"(?<![a-z])" + _E + r"\s*(?:thousands?|k)\b", 1e3), (r"thousands? of " + _E, 1e3),
+    (_E + r"\s*['’‘`]\s*000", 1e3), (r"(?<![a-z])" + _E + r"\s*(?:thousands?|k)\b", 1e3), (r"thousands? of " + _E, 1e3),
     (r"\bteur\b", 1e3), (r"\bkeur\b", 1e3), (r"\btsd\.?\s*" + _E, 1e3), (r"tausend " + _E, 1e3),
     (r"(?<![a-z])" + _E + r"\s*(?:millions?|mn|m)\b", 1e6), (r"millions? of " + _E, 1e6), (r"\bmio\.?\s*" + _E, 1e6),
     (_E + r"\s*mio\b", 1e6), (r"(?<![a-z])" + _E + r"\s*(?:billions?|bn)\b", 1e9),
@@ -44,7 +44,7 @@ NUM_DOT = re.compile(r"(?<![\d.,])[-–−]?\(?(?:\d{1,3}(?:,\d{3})+,\d+|\d{1,3}
 
 
 def _num(tok: str):
-    neg = tok.startswith("(") or tok.startswith("-") or (DOT_THOUSANDS and tok[:1] in "–−")
+    neg = tok.startswith("(") or tok.startswith("-") or ((DOT_THOUSANDS or COMMA_THOUSANDS) and tok[:1] in "–−")
     t = tok.strip("()-–−").replace(" ", "").replace("\u00a0", "")
     if DOT_THOUSANDS:
         if t.count(",") >= 2:  # «-1,070,3» (Vonovia 9M2019): запятые — тысячи, последняя — десятичная
@@ -61,7 +61,9 @@ def _num(tok: str):
     return -v if neg else v
 
 
-NUM_COMMA = re.compile(r"(?<![\d.,])\(?-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\)?(?![\d])")
+# Минус-тире «–31,573» вплотную к числу (английские отчёты VW, 14.12.2026): раньше тире уходило в подпись и
+# число теряло знак. Только после пробела/начала строки — диапазоны «2023–2025» не задеты.
+NUM_COMMA = re.compile(r"(?<![\d.,])(?:(?<![^\s])[–−])?\(?-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\)?(?![\d])")
 
 
 def _tokens(line: str):
