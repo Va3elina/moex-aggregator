@@ -91,5 +91,7 @@ _AROUNDTOWN_GROUP = {
 # Отдельного понятия аренды в ESEF Adler нет → rental_income берётся из PDF («Income from rental activities»).
 # FinanceCosts Adler = проценты + переоценка опциона Consus/деривативов + обесценения + модификация облигаций
 # (2020: 376,6 при процентах 174,4) → interest_expense тоже из PDF (облигации + кредиты из примечания).
-_ADLER = {k: v for k, v in _AROUNDTOWN_GROUP.items() if k not in ("rental_income", "interest_expense")}
+# Кредиты Adler в ESEF размечены иначе: сумма понятий долга группы даёт только облигации (FY2025: 308 при 3 386).
+_ADLER = {k: v for k, v in _AROUNDTOWN_GROUP.items()
+          if k not in ("rental_income", "interest_expense", "long_term_debt", "current_debt")}
 FIELDS_CO = {"AT1": _AROUNDTOWN_GROUP, "GYC": _AROUNDTOWN_GROUP, "ADJ": _ADLER}
