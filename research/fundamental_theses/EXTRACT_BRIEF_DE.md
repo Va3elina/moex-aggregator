@@ -93,7 +93,7 @@ undiskontierte Tilgungen/Zinsen по годам) и опиши в notes; нет 
 ## Отчёты на английском (Aroundtown, Grand City, Adler — Люксембург)
 Те же поля, английские названия строк:
 - rental_income — «Rental and operating income» / «Revenue» (у группы Aroundtown выручка = аренда + операционные платежи);
-  если есть отдельная «Net rental income» — это НЕ rental_income (там уже вычтены расходы), пиши в notes.
+  отдельная «Net rental income» — НЕ rental_income (у одних вычтены расходы, у Adler это аренда без коммуналки) → co_rental_pure.
 - fair_value_change — «Property revaluations and capital gains» / «Change in fair value of investment properties».
 - interest_expense — «Finance expenses» / «Interest expenses»; «Other financial results» — НЕ сюда.
 - cash_paid_for_interest — «Interest and other financial expenses paid, net» / «Interest paid».
@@ -113,8 +113,12 @@ undiskontierte Tilgungen/Zinsen по годам) и опиши в notes; нет 
 - Конвертируемые облигации (Wandelanleihen / convertible bonds) и обычные облигации — часть долга, списком с банками.
 - `cfo` — «Cashflow aus betrieblicher Geschäftstätigkeit» (после процентов и налогов), а не «Operativer Cashflow».
 - `current_assets` / `current_liabilities` — именованная строка как есть; в notes — входит ли в неё held for sale.
-- `rental_income`: если «Revenue» включает продажи квартир/девелопмент/услуги — бери Revenue, а чистую аренду
-  (Nettokaltmiete / rental income без коммуналки) клади в company.co_rental_pure с адресом.
+- `rental_income`: только доход от аренды (аренда + операционные платежи жильцов, как Revenue у Aroundtown).
+  Если «Revenue» включает продажи квартир/девелопмент/услуги — Revenue НЕ брать: бери строку аренды
+  («Income from rental activities», «Erlöse aus Vermietung»), а чистую аренду (Nettokaltmiete / «Net rental income»
+  у Adler — это аренда без коммуналки, а не за вычетом расходов) — в company.co_rental_pure. (14.12.2026: Adler 2020
+  Revenue 758,7 при аренде 383,9 — долг/аренда занижен вдвое.) Адрес должен указывать на ту строку, которую ты
+  называешь в notes.
 - `da` нет в ОПУ (ОПУ по функциям) → `not_found`, адрес из ОДДС — в company.co_da_cf.
 - Finance costs явно не проценты (обесценения, переоценка инвестиций) → в notes, адрес «чистых» процентов из ОДДС/примечаний, если есть.
 - Аудитор отказался выразить мнение / оговорка → company.co_audit_flag (текст, страница).

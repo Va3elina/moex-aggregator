@@ -196,13 +196,17 @@ def load_answer(con, company, period, pub, wdir, ans_name="answer_A.json", sourc
                 bad.append(f"{field}.{col}: нет адреса {e}")
                 continue
             if field in EXPENSE_FIELDS and source in ("pdf", "pdf_hgb"):
-                v = -v
+                # Расход в PDF напечатан то «(19,1)», то «–19,1», то «19,1» (ОДДС: добавка к прибыли), а «–» бывает
+                # отдельной ячейкой далеко от числа (Demire 2020). Знак печати ненадёжен → храним модуль, как ESEF.
+                # Налог — исключение: бывает доходом (возврат, отложенный налог), его знак по смене знака печати.
+                v = -v if field == "income_tax" else abs(v)
             st, en, ins = _dates(period, col, field, company)
             con.execute("insert or replace into facts values(?,?,?,?,?,?,?,?,?,?,?)",
                         (company, field, st, en, ins, v, "EUR", doc_id, source,
                          addrs if isinstance(addrs, str) else "+".join(addrs), int(col == "cur")))
             n += 1
     for field, d in ans.get("company", {}).items():
+        field = field.removeprefix("co_")  # чтецы пишут то «ltv», то «co_ltv»
         addrs = d.get("cur")
         if not addrs:
             continue

@@ -87,4 +87,7 @@ _AROUNDTOWN_GROUP = {
     "cash_paid_for_interest": ("FIRST", _INT_PAID),
     "capex_property": ("FIRST", _CAPEX),
 }
-FIELDS_CO = {"AT1": _AROUNDTOWN_GROUP, "GYC": _AROUNDTOWN_GROUP, "ADJ": _AROUNDTOWN_GROUP}
+# Adler: с 2020 (слияние с Consus) Revenue = аренда + продажи девелопмента и квартир (2020: 758,7 при аренде 383,9).
+# Отдельного понятия аренды в ESEF Adler нет → rental_income берётся из PDF («Income from rental activities»).
+_ADLER = {k: v for k, v in _AROUNDTOWN_GROUP.items() if k != "rental_income"}
+FIELDS_CO = {"AT1": _AROUNDTOWN_GROUP, "GYC": _AROUNDTOWN_GROUP, "ADJ": _ADLER}
