@@ -83,8 +83,6 @@ interface DropdownProps<T extends string> {
    *  не выходит за нижний край ближайшего предка с `data-dropdown-boundary`
    *  (либо окна) — высота поджимается, остальное листается скроллом. */
   menuMaxHeight?: number;
-  /** Убрать hard-shadow у выпадающего блока (сама плашка без тени). */
-  menuNoShadow?: boolean;
 }
 
 export default function Dropdown<T extends string>({
@@ -99,7 +97,6 @@ export default function Dropdown<T extends string>({
   onLockedClick,
   trailing,
   menuMaxHeight,
-  menuNoShadow = false,
 }: DropdownProps<T>) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -198,14 +195,8 @@ export default function Dropdown<T extends string>({
             <span className="flex-1 text-left whitespace-nowrap">
               {current?.label ?? placeholder ?? t('Выбрать')}
             </span>
-            <ChevronDown
-              size={16}
-              style={{
-                transition: 'transform 0.2s ease',
-                transform: open ? 'rotate(180deg)' : 'rotate(0)',
-                flexShrink: 0,
-              }}
-            />
+            {/* Стрелка тихая и не переворачивается: раскрытый список виден и так. */}
+            <ChevronDown size={14} style={{ flexShrink: 0, opacity: 0.5 }} />
           </button>
         );
         if (!trailing) return trigger;
@@ -244,7 +235,7 @@ export default function Dropdown<T extends string>({
           style={{
             backgroundColor: 'var(--bg-secondary)',
             border: '2px solid var(--text-primary)',
-            boxShadow: menuNoShadow ? 'none' : 'var(--shadow-hard-chip, 4px 4px 0 var(--text-primary))',
+            boxShadow: 'none',
             minWidth: '100%',
             maxWidth: menuMaxWidth,
             maxHeight: fitHeight ?? menuMaxHeight ?? '60vh',
@@ -276,9 +267,11 @@ export default function Dropdown<T extends string>({
                 style={{
                   // Active = filled accent pill с hard shadow (как btn-control.active в editorial).
                   // Inactive = plain text, hover подсвечивает item.
-                  margin: '4px 6px',
-                  padding: '8px 12px',
-                  width: 'calc(100% - 12px)',
+                  // Текст пункта стоит ровно под текстом кнопки: рамка меню 2 +
+                  // поле 4 + рамка пункта 2 + отступ = рамка кнопки 2 + --sp-4.
+                  margin: '4px',
+                  padding: '8px 12px 8px calc(var(--sp-4) - 6px)',
+                  width: 'calc(100% - 8px)',
                   borderRadius: 999,
                   fontWeight: active ? 800 : 600,
                   // Тарифный locked НЕ затемняем (2026-08-10): опция выглядит
@@ -287,7 +280,6 @@ export default function Dropdown<T extends string>({
                   color: active ? 'var(--text-inverse)' : 'var(--text-primary)',
                   backgroundColor: active ? 'var(--accent)' : 'transparent',
                   border: active ? '2px solid var(--text-primary)' : '2px solid transparent',
-                  boxShadow: active ? 'var(--shadow-hard-chip, 3px 3px 0 var(--text-primary))' : 'none',
                   cursor: 'pointer',
                   opacity: 1,
                   transition: 'background-color 0.12s ease, color 0.12s ease',

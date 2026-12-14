@@ -334,7 +334,6 @@ export default function Layout() {
                       background: 'var(--bg-primary)',
                       border: '1.5px solid var(--text-primary)',
                       borderRadius: 12,
-                      boxShadow: '3px 3px 0 0 var(--text-primary)',
                     }}
                   >
                     <div

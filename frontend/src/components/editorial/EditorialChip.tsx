@@ -42,7 +42,6 @@ export default function EditorialChip({
     color: 'var(--text-inverse)',
     border: '2px solid var(--text-primary)',
     borderRadius: 999,
-    boxShadow: 'var(--shadow-hard-chip)',
     fontWeight: 700,
   };
   const editorialInactiveStyle: CSSProperties = {

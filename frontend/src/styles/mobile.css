@@ -1070,7 +1070,6 @@ button.fm-screener-th.active {
   background: var(--accent);
   color: var(--text-inverse);
   border-color: var(--text-primary);
-  box-shadow: 3px 3px 0 var(--text-primary);
 }
 
 .fm-rail-ico {
@@ -1266,7 +1265,6 @@ button.fm-rail-item {
   background: var(--accent);
   color: var(--text-inverse);
   border-color: var(--text-primary);
-  box-shadow: 2px 2px 0 var(--text-primary);
 }
 .fm-more-tile-pin {
   position: absolute;
@@ -1373,7 +1371,6 @@ button.fm-rail-item {
 .fm-chip.active {
   background: var(--accent);
   color: var(--text-inverse);
-  box-shadow: 3px 3px 0 var(--text-primary);
 }
 
 .fm-chip.dim {

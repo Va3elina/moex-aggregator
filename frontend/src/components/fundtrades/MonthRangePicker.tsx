@@ -272,7 +272,6 @@ export default function MonthRangePicker({
                         width: 288, padding: 12,
                         backgroundColor: 'var(--bg-secondary)',
                         border: '2px solid var(--text-primary)',
-                        boxShadow: 'var(--shadow-hard-chip, 4px 4px 0 var(--text-primary))',
                     }}
                 >
                     {grid}

@@ -146,13 +146,7 @@ export default function FavoritePeriodSelect<T extends string>({
             transition: 'background-color 0.12s ease, color 0.12s ease',
           }}
         >
-          <ChevronDown
-            size={16}
-            style={{
-              transition: 'transform 0.2s ease',
-              transform: open ? 'rotate(180deg)' : 'rotate(0)',
-            }}
-          />
+          <ChevronDown size={16} />
         </button>
       </div>
 
@@ -164,7 +158,6 @@ export default function FavoritePeriodSelect<T extends string>({
             right: 0,
             backgroundColor: 'var(--bg-secondary)',
             border: '2px solid var(--text-primary)',
-            boxShadow: 'var(--shadow-hard-chip, 4px 4px 0 var(--text-primary))',
             // Ширина по содержимому (самый широкий лейбл + звезда), без пустого места.
             width: 'max-content',
             maxHeight: '60vh',
@@ -204,7 +197,6 @@ export default function FavoritePeriodSelect<T extends string>({
                     color: active ? 'var(--text-inverse)' : 'var(--text-primary)',
                     backgroundColor: active ? 'var(--accent)' : 'transparent',
                     border: active ? '2px solid var(--text-primary)' : '2px solid transparent',
-                    boxShadow: active ? 'var(--shadow-hard-chip, 3px 3px 0 var(--text-primary))' : 'none',
                     cursor: 'pointer',
                     whiteSpace: 'nowrap',
                   }}

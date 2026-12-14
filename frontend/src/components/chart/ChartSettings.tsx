@@ -48,7 +48,6 @@ const optionPill = (active: boolean): CSSProperties => ({
   border: '2px solid var(--text-primary)',
   background: active ? 'var(--accent)' : 'var(--bg-secondary)',
   color: active ? 'var(--text-inverse)' : 'var(--text-primary)',
-  boxShadow: active ? '3px 3px 0 0 var(--text-primary)' : 'none',
   transition: 'box-shadow 0.12s, background 0.12s',
   fontSize: 'var(--fs-sm)', fontWeight: 600,
 });
@@ -95,7 +94,6 @@ const paletteCard = (active: boolean): CSSProperties => ({
   padding: '9px 11px', borderRadius: 10, border: '2px solid var(--text-primary)',
   background: active ? 'var(--accent)' : 'var(--bg-secondary)',
   color: active ? 'var(--text-inverse)' : 'var(--text-primary)',
-  boxShadow: active ? '3px 3px 0 0 var(--text-primary)' : 'none',
   transition: 'box-shadow 0.12s, background 0.12s',
 });
 const swatch = (bg: string): CSSProperties => ({

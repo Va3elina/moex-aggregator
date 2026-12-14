@@ -76,7 +76,6 @@ export default function AnnotationToolbar({
         backgroundColor: 'var(--accent)',
         border: '1.5px solid var(--text-primary)',
         color: '#FFFFFF',
-        boxShadow: 'var(--shadow-hard-chip)',
     };
 
     return (

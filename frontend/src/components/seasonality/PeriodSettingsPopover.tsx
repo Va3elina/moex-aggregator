@@ -147,7 +147,6 @@ export default function PeriodSettingsPopover({
             borderRadius: 12,
             backgroundColor: 'var(--bg-secondary)',
             border: '2px solid var(--text-primary)',
-            boxShadow: 'var(--shadow-hard-chip, 4px 4px 0 var(--text-primary))',
             display: 'flex',
             flexDirection: 'column',
             gap: 'var(--sp-2)',
