@@ -89,5 +89,7 @@ _AROUNDTOWN_GROUP = {
 }
 # Adler: с 2020 (слияние с Consus) Revenue = аренда + продажи девелопмента и квартир (2020: 758,7 при аренде 383,9).
 # Отдельного понятия аренды в ESEF Adler нет → rental_income берётся из PDF («Income from rental activities»).
-_ADLER = {k: v for k, v in _AROUNDTOWN_GROUP.items() if k != "rental_income"}
+# FinanceCosts Adler = проценты + переоценка опциона Consus/деривативов + обесценения + модификация облигаций
+# (2020: 376,6 при процентах 174,4) → interest_expense тоже из PDF (облигации + кредиты из примечания).
+_ADLER = {k: v for k, v in _AROUNDTOWN_GROUP.items() if k not in ("rental_income", "interest_expense")}
 FIELDS_CO = {"AT1": _AROUNDTOWN_GROUP, "GYC": _AROUNDTOWN_GROUP, "ADJ": _ADLER}
