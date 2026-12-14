@@ -120,3 +120,25 @@ undiskontierte Tilgungen/Zinsen по годам) и опиши в notes; нет 
 - Аудитор отказался выразить мнение / оговорка → company.co_audit_flag (текст, страница).
 - Сноска, склеенная с числом («133,51)» = 133,5 + сноска 1), → не брать такую ячейку, в notes.
 - EPRA NAV до 2020 → co_epra_nrv с label «EPRA NAV»; NTA ещё не публиковался.
+
+## Типовые случаи — это правило, а не сомнение (14.12.2026, после ночного прогона 14 компаний)
+Ниже случаи, на которых модели чаще всего ставили `unsure`, хотя ответ однозначен. Следуй правилу, поясни в notes,
+в `unsure` НЕ ставь.
+- **Доли коммандитистов в обязательствах** (Deutsche EuroShop: «Abfindungsansprüche von Kommanditisten»; Demire:
+  minority interests reported as liabilities). По МСФО (IAS 32) это обязательство. `equity` = «Summe Eigenkapital»
+  из баланса, без этих долей; `total_liabilities` — сумма всех строк пассива ниже капитала, если строки «итого
+  обязательства» нет — пусто. Цифра капитала «inkl. Fremdanteile» из обзорной таблицы — не `equity`.
+- **Долг без деления по срокам** («Verbindlichkeiten gegenüber Kreditinstituten» одной строкой, старые HGB-отчёты):
+  всё в `long_term_debt`, `current_debt` пусто, в notes «без деления по срокам».
+- **Облигации, банковские кредиты, Schuldscheindarlehen, займы акционера в одной строке** «Financial liabilities /
+  Finanzschulden / verzinsliche Finanzschulden»: это долг целиком, берём строку как есть (долгосрочная и краткосрочная
+  части — в свои поля). Аренда (lease) — отдельно, если выделена.
+- **Только чистый процентный результат** («Zinsergebnis», «net financial result») без раздельных строк:
+  `interest_expense` и `interest_income` пусто, в notes число нетто с адресом. Нетто в `interest_expense` не ставить.
+  Если раздельные строки есть в примечании на отобранных страницах — брать оттуда.
+- **Выручка = только аренда** (у компании нет продаж и услуг, «Umsatzerlöse» / «Revenues» — это арендная выручка):
+  `rental_income` = эта строка. «Net rental income» / «Nettomieteinnahmen» — не `rental_income`.
+- **Управляющая компания** (Patrizia и т.п.): `rental_income` — строка «Mieterlöse», если есть; нет — пусто,
+  это не сомнение.
+`unsure` — только если на странице есть ДВА разных числа-кандидата и правило выше не решает, какое верное, либо
+не уверен в столбце или единицах.

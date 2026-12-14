@@ -14,7 +14,8 @@ sys.path.insert(0, HERE)
 import de_db, api_reader
 
 DE = os.path.join(ROOT, "de")
-STAGES = {"1": ("claude-haiku-5-5", False, "answer_api_1.json"), "2": ("claude-sonnet-5-5", True, "answer_api_2.json")}
+STAGES = {"1": ("claude-haiku-5-5", False, "answer_api_1.json"), "2": ("claude-sonnet-5-5", True, "answer_api_2.json"),
+          "3": ("claude-haiku-5-5", True, "answer_api_3.json")}  # 3 = Haiku на широких страницах с правилами типовых случаев
 CORE = ["total_assets", "equity", "earnings", "rental_income", "cfo", "cfi", "cff", "cash_and_equiv"]
 STATUS = os.path.join(DE, "batches", "status.csv")
 
@@ -52,10 +53,16 @@ def evaluate(d, company, period, ans_name):
     quarterly_lite = period.startswith(("Q1", "9M", "Q3"))
     unsure = " ".join(json.load(open(os.path.join(d, ans_name))).get("unsure", []))
     shaky = [f for f in CORE + ["interest_expense", "long_term_debt", "current_debt"] if re.search(rf"\b{f}\b", unsure)]
+    # Сомнение снимает проверка кода: поле входит в тождество, которое посчитано и сошлось.
+    done = {k for k, own, v in de_db.checks(con, company, doc) if own == 1 and abs(v) <= tol}
+    covered = (({"total_assets", "equity"} if "баланс" in done else set())
+               | ({"cfo", "cfi", "cff"} if "потоки" in done else set()))
+    waived = [f for f in shaky if f in covered]
+    shaky = [f for f in shaky if f not in covered]
     if shaky:
         return False, f"модель не уверена: {shaky}; нет {miss}; проверки {fails}"
     ok = not bad and not fails and (len(miss) <= 1 or (quarterly_lite and len(miss) <= 4))
-    return ok, f"фактов {n}; нет {miss}; проверки {fails}; плохих адресов {len(bad)}"
+    return ok, f"фактов {n}; нет {miss}; проверки {fails}; плохих адресов {len(bad)}" + (f"; сомнение снято проверкой {waived}" if waived else "")
 
 
 def read_status():
@@ -116,6 +123,21 @@ def collect(stage):
     print(f"прошли {n_ok} из {len(st)}")
 
 
+def reeval():
+    """Пересчитать статус непрошедших по уже полученным ответам (без запросов к API)."""
+    st = read_status()
+    for d, r in st.items():
+        if r["ok"] == "1":
+            continue
+        out = STAGES[r["stage"]][2]
+        if not os.path.exists(os.path.join(d, out)):
+            continue
+        ok, why = evaluate(d, r["company"], r["period"], out)
+        r["ok"], r["why"] = ("1" if ok else "0"), why
+    write_status(st)
+    print(f"прошли {sum(1 for r in st.values() if r['ok'] == '1')} из {len(st)}")
+
+
 def load():
     st = read_status()
     con = de_db.connect(os.path.join(DE, "fundamentals.db"))
@@ -137,4 +159,4 @@ def load():
 
 if __name__ == "__main__":
     cmd, *rest = sys.argv[1:]
-    {"submit": lambda: submit(rest[0]), "collect": lambda: collect(rest[0]), "load": load}[cmd]()
+    {"submit": lambda: submit(rest[0]), "collect": lambda: collect(rest[0]), "load": load, "reeval": reeval}[cmd]()
