@@ -109,6 +109,9 @@ def layout(pdf: str):
         hits = [(low.find(k), s) for k, s in (SCALE_DE if DOT_THOUSANDS else SCALE) if k in low]
         if not hits:
             hits = [(m.start(), sc) for rx, sc in SCALE_EU for m in [rx.search(low)] if m]
+            # «просто евро» (scale 1) — только если на странице нет явных тысяч/миллионов: одиночное «EUR» из обрывка
+            # текста стоит раньше шапки «in EUR thousand» (Adler 9M2021 p23)
+            hits = [h for h in hits if h[1] != 1.0] or hits
         scale = min(hits)[1] if hits else None
         header = []  # [(центр, подпись)] — последняя строка с ≥2 годами
         prev_text = ""
