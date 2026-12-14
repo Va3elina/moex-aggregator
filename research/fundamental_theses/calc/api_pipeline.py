@@ -170,8 +170,8 @@ def load():
         else:
             ans = STAGES[r["stage"]][2]
         pub = {x["period"]: x["pub"] for x in csv.DictReader(open(os.path.join(DE, slug, "pubdates.csv")))}.get(r["period"])
-        if not pub:
-            print("нет даты публикации", d); continue
+        if not pub:  # даты нет вовсе — срок по закону (не раньше настоящего выхода)
+            pub = de_db.pub_safe(r["period"], r["company"], "")
         de_db.load_answer(con, r["company"], r["period"], pub, d, ans_name=ans)
         n += 1
     print("загружено документов", n)

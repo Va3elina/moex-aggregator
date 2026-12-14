@@ -76,6 +76,23 @@ def period_bounds(period, company=None):
     return kind, fy_start.isoformat(), (first_after - timedelta(days=1)).isoformat()
 
 
+# Сроки публикации по закону и правилам Prime Standard (WpHG §114/§115, Börsenordnung FWB): годовой — 4 мес.,
+# полугодовой — 3 мес., квартальный — 2 мес. после конца периода.
+DEADLINE_MONTHS = {"FY": 4, "H1": 3, "Q1": 2, "9M": 2}
+
+
+def pub_safe(period, company, pub):
+    """Дата, раньше которой отчёт в тесте использовать нельзя: max(срок по закону, дата публикации/PDF).
+    Дата PDF бывает раньше настоящего выхода (GCP FY2020: PDF 13.03.2021, релиз 15.03.2021) → берём срок;
+    позже срока — либо настоящая задержка (Branicks FY2025), либо перезалив PDF (осторожно, не заглядывание)."""
+    kind, _, pe = period_bounds(period, company)
+    e = date.fromisoformat(pe)
+    m = e.month + DEADLINE_MONTHS[kind]
+    y, m = e.year + (m - 1) // 12, (m - 1) % 12 + 1
+    dl = date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)  # последний день месяца срока
+    return max(dl.isoformat(), pub) if pub else dl.isoformat()
+
+
 def prev_period(period, company=None):
     """Метка того же вида годом раньше (для столбца prev)."""
     kind, y, split = _parse(period)
