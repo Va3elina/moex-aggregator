@@ -1278,7 +1278,6 @@ function filterPillStyle(active: boolean): CSSProperties {
         fontSize: 'var(--fs-sm)',
         fontWeight: active ? 700 : 600,
         cursor: 'pointer',
-        boxShadow: active ? '3px 3px 0 var(--text-primary)' : 'none',
         whiteSpace: 'nowrap',
     };
 }
@@ -1511,7 +1510,6 @@ function SnapshotReviewTab() {
                                     whiteSpace: 'nowrap',
                                     flexShrink: 0,
                                     borderRadius: 999,
-                                    boxShadow: active ? '3px 3px 0 var(--text-primary)' : 'none',
                                 }}
                             >
                                 {formatMonthYear(s.snapshot_date)}

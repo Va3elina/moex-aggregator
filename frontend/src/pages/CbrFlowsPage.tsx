@@ -268,21 +268,13 @@ export default function CbrFlowsPage() {
                 backgroundColor: categoriesOpen ? 'var(--accent)' : 'var(--bg-secondary)',
                 color: categoriesOpen ? 'var(--text-inverse)' : 'var(--text-primary)',
                 border: '2px solid var(--text-primary)',
-                boxShadow: categoriesOpen ? 'var(--shadow-hard-chip)' : undefined,
               }}
             >
               <Users style={{ width: 'var(--ico-sm)', height: 'var(--ico-sm)' }} />
               <span className="whitespace-nowrap">
                 {t('Категории')} {data ? `${visibleCategories.length}/${data.categories.length}` : ''}
               </span>
-              <ChevronDown
-                style={{
-                  width: 'var(--ico-sm)',
-                  height: 'var(--ico-sm)',
-                  transition: 'transform 200ms',
-                  transform: categoriesOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                }}
-              />
+              <ChevronDown size={14} style={{ flexShrink: 0, opacity: 0.5 }} />
             </button>
 
             {/* === Popover — absolute с правым краем выровненным к кнопке === */}
@@ -297,7 +289,6 @@ export default function CbrFlowsPage() {
                   overflowY: 'auto',
                   background: 'var(--bg-primary)',
                   border: '2px solid var(--text-primary)',
-                  boxShadow: 'var(--shadow-hard-card, 6px 6px 0 var(--text-primary))',
                 }}
               >
                 {/* Header popover */}

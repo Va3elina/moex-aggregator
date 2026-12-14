@@ -342,7 +342,6 @@ function FundPickerModal({
                                         fontWeight: 700,
                                         cursor: 'pointer',
                                         whiteSpace: 'nowrap',
-                                        boxShadow: indexOff ? '3px 3px 0 var(--text-primary)' : 'none',
                                         transition: 'background-color 0.12s ease, color 0.12s ease',
                                     }}
                                 >
@@ -706,7 +705,6 @@ export default function FundPicker({
                     fontSize: 'var(--fs-sm)',
                     fontWeight: active ? 700 : 600,
                     cursor: 'pointer',
-                    boxShadow: active ? '3px 3px 0 var(--text-primary)' : 'none',
                     whiteSpace: 'nowrap',
                 }}
             >

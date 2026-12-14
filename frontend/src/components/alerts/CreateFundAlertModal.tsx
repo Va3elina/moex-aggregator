@@ -62,7 +62,6 @@ const pill = (active: boolean): CSSProperties => ({
     border: '2px solid var(--text-primary)',
     background: active ? 'var(--accent)' : 'var(--bg-secondary)',
     color: active ? 'var(--text-inverse)' : 'var(--text-primary)',
-    boxShadow: active ? '3px 3px 0 0 var(--text-primary)' : 'none',
     transition: 'box-shadow 0.12s, background 0.12s',
     textAlign: 'left', width: '100%',
 });
@@ -77,7 +76,6 @@ const catChip = (active: boolean): CSSProperties => ({
     fontSize: 'var(--fs-xs)',
     fontWeight: active ? 700 : 600,
     cursor: 'pointer',
-    boxShadow: active ? '3px 3px 0 var(--text-primary)' : 'none',
     whiteSpace: 'nowrap',
 });
 

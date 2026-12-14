@@ -60,7 +60,6 @@ const tfPill = (active: boolean, disabled: boolean): CSSProperties => ({
     border: '1.5px solid var(--text-primary)',
     background: active ? 'var(--accent)' : 'var(--bg-primary)',
     color: active ? 'var(--text-inverse)' : 'var(--text-secondary)',
-    boxShadow: active ? '2px 2px 0 0 var(--text-primary)' : 'none',
     cursor: disabled ? 'not-allowed' : 'pointer',
     opacity: disabled ? 0.45 : 1,
     transition: 'box-shadow 0.12s, background 0.12s',
