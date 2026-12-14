@@ -131,6 +131,11 @@ def build_request(wdir, model, effort="medium", wide=False):
     pages = pick_pages(text, wide=wide)
     user = (f"Компания: {meta['company']}; период: {meta['period']}; документ: {meta['file']}\nСтраницы: {pages}\n\n"
             + api_reader.render(wdir, pages))
+    hint = os.path.join(wdir, "hint.txt")   # повтор после провала: что нашла проверка кода в прошлом ответе
+    if os.path.exists(hint):
+        user += ("\n\n## Повторное чтение. Проверка кода в прошлом ответе нашла:\n" + open(hint).read()
+                 + "\nПроверь столбцы по шапке (год периода — cur, прошлый — prev; столбец номера примечания — не число года), "
+                   "единицы и знак; не повторяй ошибку.")
     return dict(model=model, max_tokens=32000,
                 system=[{"type": "text", "text": system_prompt(), "cache_control": {"type": "ephemeral"}}],
                 messages=[{"role": "user", "content": user}],
@@ -148,6 +153,53 @@ def one(wdir, model, out, effort="medium", wide=False):
     ans["_api"] = {"model": model, "pages": pages, "usage": msg.usage.model_dump(), "sec": round(time.time() - t)}
     json.dump(ans, open(os.path.join(wdir, out), "w"), ensure_ascii=False, indent=1)
     return ans
+
+
+# ── пакеты (Message Batches, −50 %)
+BATCHES = os.path.join(AUTO, "batches")
+
+
+def batch_submit(dirs, model, tag, out, effort="medium", wide=False):
+    import anthropic
+    api_reader._key()
+    reqs, idx = [], {}
+    for i, d in enumerate(dirs):
+        params, pages = build_request(d, model, effort, wide)
+        idx[f"r{i}"] = {"dir": d, "pages": pages}
+        reqs.append({"custom_id": f"r{i}", "params": params})
+    b = anthropic.Anthropic().messages.batches.create(requests=reqs)
+    os.makedirs(BATCHES, exist_ok=True)
+    json.dump({"id": b.id, "model": model, "out": out, "idx": idx}, open(os.path.join(BATCHES, f"{tag}.json"), "w"), indent=1)
+    return b.id
+
+
+def batch_collect(tag):
+    import anthropic
+    api_reader._key()
+    cl = anthropic.Anthropic()
+    st = json.load(open(os.path.join(BATCHES, f"{tag}.json")))
+    b = cl.messages.batches.retrieve(st["id"])
+    if b.processing_status != "ended":
+        return b.processing_status, b.request_counts.model_dump()
+    res = {"ok": 0, "err": [], "in": 0, "out": 0}
+    for x in cl.messages.batches.results(st["id"]):
+        meta = st["idx"][x.custom_id]
+        if x.result.type != "succeeded":
+            res["err"].append((meta["dir"], x.result.type))
+            continue
+        msg = x.result.message
+        try:
+            ans = to_answer(api_reader.parse(api_reader.text_of(msg)))
+        except Exception as e:
+            res["err"].append((meta["dir"], f"json: {e}"))
+            continue
+        u = msg.usage.model_dump()
+        res["in"] += u["input_tokens"] + (u.get("cache_creation_input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0)
+        res["out"] += u["output_tokens"]
+        ans["_api"] = {"model": st["model"], "pages": meta["pages"], "usage": u, "batch": tag}
+        json.dump(ans, open(os.path.join(meta["dir"], st["out"]), "w"), ensure_ascii=False, indent=1)
+        res["ok"] += 1
+    return "ended", res
 
 
 # ── подготовка документа
@@ -198,13 +250,16 @@ def load_answer(con, company, period, pub, wdir, ans_name, source="pdf"):
 
     def val(addrs):
         addrs = addrs if isinstance(addrs, list) else [addrs]
-        tot = 0.0
+        tot, seen = 0.0, set()
         for a in addrs:
             c = cells[a]
             pg, ln, ci = a.split(".")
             nxt = cells.get(f"{pg}.{ln}.c{int(ci[1:]) + 1}")
             if c["raw"] in DASH and nxt and 0 < nxt["x0"] - c["x1"] <= 2:
                 c, ci = nxt, f"c{int(ci[1:]) + 1}"   # модель указала на «-» перед числом (Elring «- 91,248»)
+            if (pg, ln, ci) in seen:   # список «тире + число» (Elring: [c5 '-', c6 '979,201']) — одно число, не два
+                continue
+            seen.add((pg, ln, ci))
             v = c["value"]
             prev = cells.get(f"{pg}.{ln}.c{int(ci[1:]) - 1}")
             if prev and prev["raw"] in DASH and 0 < c["x0"] - prev["x1"] <= 2 and v > 0:
@@ -325,6 +380,11 @@ if __name__ == "__main__":
     elif a[0] == "one":
         r = one(a[1], opt("--model", "claude-haiku-5-5"), opt("--out", "answer_api.json"), opt("--effort", "medium"), "--wide" in a)
         print(json.dumps(r["_api"]))
+    elif a[0] == "batch-submit":
+        dirs = [l.strip() for l in open(a[1]) if l.strip()]
+        print(batch_submit(dirs, opt("--model"), opt("--tag"), opt("--out"), opt("--effort", "medium"), "--wide" in a))
+    elif a[0] == "batch-collect":
+        print(batch_collect(a[1]))
     elif a[0] == "esef":
         con = connect()
         man = list(csv.DictReader(open(os.path.join(AUTO, a[1], "manifest.csv"))))
