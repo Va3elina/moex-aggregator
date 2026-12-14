@@ -23,6 +23,23 @@ COMMA_THOUSANDS = False  # выставляется в layout() по докум�
 DOT_THOUSANDS = False    # немецкий формат «1.234,5» и «-1.559» (минус дефисом или тире) — только если он преобладает
 SCALE_DE = [("in teur", 1e3), ("teur", 1e3), ("in tsd. €", 1e3), ("tsd. €", 1e3), ("in t€", 1e3), ("t€", 1e3), ("in mio. €", 1e6), ("mio. €", 1e6),
             ("in € mio", 1e6), ("€ million", 1e6), ("in millionen", 1e6), ("in mrd. €", 1e9)]
+# Запасной список единиц (английские и прочие немецкие шапки), только если основной список ничего не нашёл —
+# для русских отчётов и уже распознанных немецких это no-op. Без него «€'000», «In EUR thousand», «Tsd. EUR»
+# давали scale=None, и числа в тысячах/евро грузились как миллионы (14.12.2026, ~290 немецких документов).
+_E = r"(?:eur|€|euro|euros)"
+SCALE_EU = [(re.compile(x), s) for x, s in [
+    (_E + r"\s*['’`]\s*000", 1e3), (r"(?<![a-z])" + _E + r"\s*(?:thousands?|k)\b", 1e3), (r"thousands? of " + _E, 1e3),
+    (r"\bteur\b", 1e3), (r"\bkeur\b", 1e3), (r"\btsd\.?\s*" + _E, 1e3), (r"tausend " + _E, 1e3),
+    (r"(?<![a-z])" + _E + r"\s*(?:millions?|mn|m)\b", 1e6), (r"millions? of " + _E, 1e6), (r"\bmio\.?\s*" + _E, 1e6),
+    (_E + r"\s*mio\b", 1e6), (r"(?<![a-z])" + _E + r"\s*(?:billions?|bn)\b", 1e9),
+    # «in T€» с испорченным знаком €: pdftotext отдаёт его как 1, 3, e, D, E, «T €» (Deutsche EuroShop 2003–2012, TLG)
+    (r"(?m)^\s*(?:a\s?k\s?t\s?i\s?v\s?a\s+|p\s?a\s?s\s?s\s?i\s?v\s?a\s+)?in t\s?\S(?=\s{2,}|\s*$)", 1e3),
+    (r"(?m)^\s*in [¤€](?=\s{2,}|\s*$)", 1.0),  # «in ¤» — евро с центами (Deutsche Wohnen 2004–2005)
+    # «Aktiva in EUR» посреди строки шапки — числа в евро с центами (Deutsche Wohnen до 2007)
+    (r"(?:aktiva|passiva)\s+in\s+" + _E + r"(?![a-z])(?!\s*(?:['’`]|thous|tsd|k\b|m\b|mn\b|mill|mio|bn\b|bill))", 1.0),
+    # шапка «EUR» / «in €» без тысяч — числа в евро (Magnat/Demire до 2015)
+    (r"(?m)^\s*(?:in\s+)?" + _E + r"(?![a-z])(?!\s*(?:['’`]|thous|k\b|m\b|mn\b|mill|mio|bn\b|bill))(?:\s{2,}|\s*$)", 1.0),
+]]
 NUM_DOT = re.compile(r"(?<![\d.,])[-–−]?\(?(?:\d{1,3}(?:,\d{3})+,\d+|\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?\)?(?![\d])")
 
 
@@ -90,6 +107,8 @@ def layout(pdf: str):
         # единицы страницы — самое раннее упоминание (шапка формы), а не первое по списку:
         # ниже на странице бывает «количество акций (в тысячах)» при отчёте в миллионах
         hits = [(low.find(k), s) for k, s in (SCALE_DE if DOT_THOUSANDS else SCALE) if k in low]
+        if not hits:
+            hits = [(m.start(), sc) for rx, sc in SCALE_EU for m in [rx.search(low)] if m]
         scale = min(hits)[1] if hits else None
         header = []  # [(центр, подпись)] — последняя строка с ≥2 годами
         prev_text = ""

@@ -50,7 +50,9 @@ _(что видно, с датой и статусом: черновик / по�
 
 
 def key(p):
-    return (int(p[-4:]), ORDER.get(p[:2], 9))
+    m = re.fullmatch(r"(..)(\d{4})(?:-(\d{2}))?", p)  # «H12013-14» → год окончания 2014
+    y = int(m.group(2)[:2] + m.group(3)) if m and m.group(3) else int(p[-4:])
+    return (y, ORDER.get(p[:2], 9))
 
 
 def block(text, name, body):

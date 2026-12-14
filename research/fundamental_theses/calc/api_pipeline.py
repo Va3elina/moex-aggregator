@@ -61,8 +61,27 @@ def evaluate(d, company, period, ans_name):
     shaky = [f for f in shaky if f not in covered]
     if shaky:
         return False, f"модель не уверена: {shaky}; нет {miss}; проверки {fails}"
+    scale = scale_issues(con, doc, period)
+    if scale:
+        return False, f"масштаб: {scale}; нет {miss}; проверки {fails}"
     ok = not bad and not fails and (len(miss) <= 1 or (quarterly_lite and len(miss) <= 4))
     return ok, f"фактов {n}; нет {miss}; проверки {fails}; плохих адресов {len(bad)}" + (f"; сомнение снято проверкой {waived}" if waived else "")
+
+
+def scale_issues(con, doc, period):
+    """Порядок величин (млн €): ловит единицы, которые проверки баланса не видят (тождество сходится в любых единицах)."""
+    g = dict(con.execute("select field, value from facts where doc_id=? and own=1", (doc,)).fetchall())
+    out = []
+    ta = g.get("total_assets")
+    if ta is not None and not (1 <= abs(ta) <= 300000):
+        out.append(f"активы {ta:,.0f} млн")
+    months = {"FY": 12, "H1": 6, "Q1": 3, "9M": 9}[period[:2]]
+    if ta and g.get("rental_income") and abs(g["rental_income"]) * 12 / months > 0.5 * abs(ta):
+        out.append(f"аренда {g['rental_income']:,.1f} при активах {ta:,.1f}")
+    for f in ("cash_and_equiv", "equity", "investment_property"):
+        if ta and g.get(f) and abs(g[f]) > 1.05 * abs(ta):
+            out.append(f"{f} больше активов")
+    return out
 
 
 def read_status():
@@ -123,11 +142,11 @@ def collect(stage):
     print(f"прошли {n_ok} из {len(st)}")
 
 
-def reeval():
-    """Пересчитать статус непрошедших по уже полученным ответам (без запросов к API)."""
+def reeval(everything=False):
+    """Пересчитать статус по уже полученным ответам (без запросов к API); everything — и прошедших (после правки раскладки)."""
     st = read_status()
     for d, r in st.items():
-        if r["ok"] == "1":
+        if r["ok"] == "1" and not everything:
             continue
         out = STAGES[r["stage"]][2]
         if not os.path.exists(os.path.join(d, out)):
@@ -143,15 +162,16 @@ def load():
     con = de_db.connect(os.path.join(DE, "fundamentals.db"))
     n = 0
     for d, r in st.items():
-        if r["ok"] != "1":
+        if r["ok"] != "1" and not os.path.exists(os.path.join(d, "answer_A.json")):
             continue
         slug = d.split(os.sep + "de" + os.sep)[-1].split(os.sep)[0] if os.sep + "de" + os.sep in d else d.split("/")[1]
         if os.path.exists(os.path.join(d, "answer_A.json")):
-            continue  # эталон агента уже в базе
+            ans = "answer_A.json"  # эталон агента важнее ответа API
+        else:
+            ans = STAGES[r["stage"]][2]
         pub = {x["period"]: x["pub"] for x in csv.DictReader(open(os.path.join(DE, slug, "pubdates.csv")))}.get(r["period"])
         if not pub:
             print("нет даты публикации", d); continue
-        ans = STAGES[r["stage"]][2]
         de_db.load_answer(con, r["company"], r["period"], pub, d, ans_name=ans)
         n += 1
     print("загружено документов", n)
@@ -159,4 +179,4 @@ def load():
 
 if __name__ == "__main__":
     cmd, *rest = sys.argv[1:]
-    {"submit": lambda: submit(rest[0]), "collect": lambda: collect(rest[0]), "load": load, "reeval": reeval}[cmd]()
+    {"submit": lambda: submit(rest[0]), "collect": lambda: collect(rest[0]), "load": load, "reeval": lambda: reeval("all" in rest)}[cmd]()

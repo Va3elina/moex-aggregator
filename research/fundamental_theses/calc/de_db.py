@@ -10,8 +10,10 @@ python3 de_db.py esef  --db fundamentals.db --company VNA --period FY2024 --pub 
 """
 import argparse
 import os
+import re
 import sqlite3
 import sys
+from datetime import date, timedelta
 
 sys.path.insert(0, os.path.dirname(__file__))
 from de_dict import EXPENSE_FIELDS, FIELDS, FIELDS_CO, INSTANT  # noqa: E402
@@ -42,15 +44,50 @@ def connect(db):
     return con
 
 
-def period_bounds(period):
-    """FY2024 → (2024-01-01, 2024-12-31); H12024 → (…-01-01, …-06-30); Q1 → 03-31; 9M → 09-30."""
-    kind, y = period[:-4], period[-4:]
-    end = {"FY": "12-31", "H1": "06-30", "Q1": "03-31", "9M": "09-30"}[kind]
-    return kind, f"{y}-01-01", f"{y}-{end}"
+# Финансовый год, не совпадающий с календарным: компания → (месяц, день) конца года.
+# Метка периода = календарный год ОКОНЧАНИЯ финансового года (DKR: FY2025 = 01.10.2024–30.09.2025).
+# Метки вида «FY2013-14» (Demire до 2014) — год с 1 апреля по 31 марта, год в метке — второй.
+FY_END = {"DKG": (9, 30)}
+SPLIT_FY_END = (3, 31)
+# Укороченные годы при смене календаря: (компания, метка) → (начало, конец).
+SHORT_FY = {("DMRE", "FY2014"): ("2014-04-01", "2014-12-31")}
+MONTHS = {"FY": 12, "H1": 6, "Q1": 3, "9M": 9}
+
+
+def _parse(period):
+    """«FY2024» → ('FY', 2024, False); «H12013-14» → ('H1', 2014, True)."""
+    m = re.fullmatch(r"(FY|H1|Q1|9M)(\d{4})(?:-(\d{2}))?", period)
+    if not m:
+        raise ValueError(f"метка периода не распознана: {period}")
+    kind, y, y2 = m.group(1), int(m.group(2)), m.group(3)
+    return (kind, int(str(y)[:2] + y2), True) if y2 else (kind, y, False)
+
+
+def period_bounds(period, company=None):
+    """→ (kind, начало, конец). Календарный год: FY2024 → 2024-01-01..2024-12-31, H1 → 06-30, Q1 → 03-31, 9M → 09-30.
+    Сдвинутый год (FY_END, метки «-yy») — от начала финансового года, конец через 3/6/9/12 месяцев."""
+    kind, y, split = _parse(period)
+    if (company, period) in SHORT_FY:
+        return (kind, *SHORT_FY[(company, period)])
+    em, ed = SPLIT_FY_END if split else FY_END.get(company, (12, 31))
+    fy_start = date(y - 1, em, ed) + timedelta(days=1)  # день после конца прошлого финансового года
+    m = fy_start.month - 1 + MONTHS[kind]  # месяцев от января года начала до конца периода
+    first_after = date(fy_start.year + m // 12, m % 12 + 1, 1)
+    return kind, fy_start.isoformat(), (first_after - timedelta(days=1)).isoformat()
+
+
+def prev_period(period, company=None):
+    """Метка того же вида годом раньше (для столбца prev)."""
+    kind, y, split = _parse(period)
+    if split:
+        return f"{kind}{y - 2}-{str(y - 1)[-2:]}"
+    if company == "DMRE" and y == 2014:  # перед укороченным 2014 — год 01.04.2013–31.03.2014
+        return f"{kind}2013-14"
+    return f"{kind}{y - 1}"
 
 
 def load_esef(con, company, period, pub, zpath):
-    kind, ps, pe = period_bounds(period)
+    kind, ps, pe = period_bounds(period, company)
     doc_id = f"{company}:{period}:esef"
     con.execute("insert or replace into documents values(?,?,?,?,?,?,?,?,?)",
                 (doc_id, company, period, kind, ps, pe, pub, os.path.basename(zpath), "esef"))
@@ -92,15 +129,16 @@ def load_esef(con, company, period, pub, zpath):
     return n
 
 
-def _dates(period, col, field):
-    """cur/prev → (start, end, instant) по типу отчёта; баланс prev = 31.12 прошлого года."""
-    kind, ps, pe = period_bounds(period)
-    y = int(period[-4:])
-    if field in INSTANT:
-        return ("", "", pe) if col == "cur" else ("", "", f"{y - 1}-12-31")
+def _dates(period, col, field, company=None):
+    """cur/prev → (start, end, instant); prev = тот же вид отчёта годом раньше, баланс prev = конец прошлого фин. года."""
+    kind, ps, pe = period_bounds(period, company)
     if col == "cur":
-        return ps, pe, ""
-    return f"{y - 1}{ps[4:]}", f"{y - 1}{pe[4:]}", ""
+        return ("", "", pe) if field in INSTANT else (ps, pe, "")
+    pp = prev_period(period, company)
+    if field in INSTANT:
+        return "", "", period_bounds("FY" + pp[2:], company)[2]
+    _, pps, ppe = period_bounds(pp, company)
+    return pps, ppe, ""
 
 
 def load_answer(con, company, period, pub, wdir, ans_name="answer_A.json", source="pdf"):
@@ -108,7 +146,7 @@ def load_answer(con, company, period, pub, wdir, ans_name="answer_A.json", sourc
     import json
     cells = {c["addr"]: c for c in json.load(open(os.path.join(wdir, "layout.json")))}
     ans = json.load(open(os.path.join(wdir, ans_name)))
-    kind, ps, pe = period_bounds(period)
+    kind, ps, pe = period_bounds(period, company)
     doc_id = f"{company}:{period}:{source}"
     con.execute("insert or replace into documents values(?,?,?,?,?,?,?,?,?)",
                 (doc_id, company, period, kind, ps, pe, pub, json.load(open(os.path.join(wdir, "meta.json")))["file"], source))
@@ -142,7 +180,7 @@ def load_answer(con, company, period, pub, wdir, ans_name="answer_A.json", sourc
                 continue
             if field in EXPENSE_FIELDS and source in ("pdf", "pdf_hgb"):
                 v = -v
-            st, en, ins = _dates(period, col, field)
+            st, en, ins = _dates(period, col, field, company)
             con.execute("insert or replace into facts values(?,?,?,?,?,?,?,?,?,?,?)",
                         (company, field, st, en, ins, v, "EUR", doc_id, source,
                          addrs if isinstance(addrs, str) else "+".join(addrs), int(col == "cur")))
