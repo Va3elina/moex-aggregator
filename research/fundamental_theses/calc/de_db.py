@@ -47,8 +47,10 @@ def connect(db):
 # Финансовый год, не совпадающий с календарным: компания → (месяц, день) конца года.
 # Метка периода = календарный год ОКОНЧАНИЯ финансового года (DKR: FY2025 = 01.10.2024–30.09.2025).
 # Метки вида «FY2013-14» (Demire до 2014) — год с 1 апреля по 31 марта, год в метке — второй.
-FY_END = {"DKG": (9, 30)}
+FY_END = {"DKG": (9, 30), "DIR": (9, 30), "BWO": (4, 30)}  # DIR, BWO — выборка B теста долга
 SPLIT_FY_END = (3, 31)
+# Год по 30 июня до смены календаря включительно (Estavis/ACCENTRO: FY2014 = 01.07.2013–30.06.2014; короткий 2014R не берём).
+FY_END_UNTIL = {"A4Y": (2014, (6, 30))}
 # Укороченные годы при смене календаря: (компания, метка) → (начало, конец).
 SHORT_FY = {("DMRE", "FY2014"): ("2014-04-01", "2014-12-31")}
 MONTHS = {"FY": 12, "H1": 6, "Q1": 3, "9M": 9}
@@ -70,6 +72,8 @@ def period_bounds(period, company=None):
     if (company, period) in SHORT_FY:
         return (kind, *SHORT_FY[(company, period)])
     em, ed = SPLIT_FY_END if split else FY_END.get(company, (12, 31))
+    if not split and company in FY_END_UNTIL and y <= FY_END_UNTIL[company][0]:
+        em, ed = FY_END_UNTIL[company][1]
     fy_start = date(y - 1, em, ed) + timedelta(days=1)  # день после конца прошлого финансового года
     m = fy_start.month - 1 + MONTHS[kind]  # месяцев от января года начала до конца периода
     first_after = date(fy_start.year + m // 12, m % 12 + 1, 1)

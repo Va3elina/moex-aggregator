@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DE = os.path.join(os.path.dirname(HERE), "de")
 V2 = os.path.join(DE, "hist2008", "v2")
 SAMPLE = os.environ.get("HIST_SAMPLE", "A")
-OUT = os.path.join(V2, SAMPLE)
+OUT = os.path.join(V2, SAMPLE + os.environ.get("HIST_TAG", ""))
 os.makedirs(OUT, exist_ok=True)
 
 TICKERS_A = ["VNA", "LEG", "TEG", "DWNI", "GYC", "AT1", "ADJ", "HABA", "DEQ", "BRNK", "DMRE", "AOX", "TLG", "DKG"]
@@ -184,7 +184,9 @@ def analyze(rows):
 def load_events():
     ov = list(csv.DictReader(open(os.path.join(V2, "label_overrides.tsv")), delimiter="\t"))
     ev = {}
-    for r in csv.DictReader(open(os.path.join(DE, "events", "adhoc_labeled.tsv")), delimiter="\t"):
+    srcs = {"A": [os.path.join(DE, "events", "adhoc_labeled.tsv")], "B": [os.path.join(V2, "B_events", "adhoc_labeled_final.tsv")]}
+    srcs["AB"] = srcs["A"] + srcs["B"]
+    for r in (x for src in srcs[SAMPLE] for x in csv.DictReader(open(src), delimiter="\t")):
         code = r["debt_code"]
         for o in ov:
             if o["ticker"] == r["ticker"] and o["date"] == r["date"] and r["title"].startswith(o["title_start"]):
@@ -197,14 +199,15 @@ def load_events():
 def tickers():
     if SAMPLE == "A":
         return TICKERS_A
+    excl = set(os.environ.get("HIST_EXCLUDE", "").split(",")) - {""}
     rows = csv.DictReader(open(os.path.join(V2, "sample_b.tsv")), delimiter="\t")
     out = []
     for r in rows:
-        if r.get("in_test") == "1":
+        if r.get("in_test") == "1" and r["ticker"] not in excl:
             out.append(r["ticker"])
             if r.get("gaps"):
                 GAPS[r["ticker"]] = [tuple(g.split("..")) for g in r["gaps"].split(";")]
-    return out
+    return (TICKERS_A + out) if SAMPLE == "AB" else out
 
 
 def main():

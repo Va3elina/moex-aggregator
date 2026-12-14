@@ -21,7 +21,11 @@ STATUS = os.path.join(DE, "batches", "status.csv")
 
 
 def companies():
-    return {r["slug"]: r for r in csv.DictReader(open(os.path.join(DE, "companies.csv")))}
+    out = {r["slug"]: r for r in csv.DictReader(open(os.path.join(DE, "companies.csv")))}
+    b = os.path.join(DE, "companies_b.csv")  # выборка B теста долга: читаем тем же конвейером, в карточки не идёт
+    if os.path.exists(b):
+        out.update({r["slug"]: r for r in csv.DictReader(open(b))})
+    return out
 
 
 def docs():
