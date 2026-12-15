@@ -228,6 +228,9 @@ def load_events():
                 code = o["debt_code"]
         if code:
             ev.setdefault(r["ticker"], []).append((r["date"], code))
+    for x in filter(None, os.environ.get("HIST_DROP_EVENTS", "").split(",")):  # вариант «без спорной метки», напр. PSDL:2024-12-17
+        tk, dt = x.split(":")
+        ev[tk] = [e for e in ev.get(tk, []) if e[0] != dt]
     return ev
 
 
@@ -274,8 +277,16 @@ def main():
     if "C" in SAMPLE and not os.environ.get("HIST_NO_2D"):
         c_set = {r["ticker"] for r in csv.DictReader(open(os.path.join(V3, "sample_c.tsv")), delimiter="\t")}
         first = {}
-        for r in sorted(panel, key=lambda r: r["T"]):
-            first.setdefault(r["tk"], r["ip_share"])
+        if os.environ.get("HIST_2D", "report") == "obs":  # отступление: по первому наблюдению панели
+            for r in sorted(panel, key=lambda r: r["T"]):
+                first.setdefault(r["tk"], r["ip_share"])
+        else:  # протокол п.2д: по первому прочитанному годовому отчёту (IP и активы есть)
+            for tk in c_set:
+                row = con.execute("""select f1.value/f2.value from documents d
+                    join facts f1 on f1.doc_id=d.doc_id and f1.field='investment_property' and f1.own=1
+                    join facts f2 on f2.doc_id=d.doc_id and f2.field='total_assets' and f2.own=1
+                    where d.company=? and d.period like 'FY%' and f2.value>0 order by d.period limit 1""", (tk,)).fetchone()
+                first[tk] = row[0] if row else None
         out2d = sorted(t for t, v in first.items() if t in c_set and (v is None or v < 0.5))
         print("вне главного теста по 2д:", out2d)
         panel = [r for r in panel if r["tk"] not in out2d]

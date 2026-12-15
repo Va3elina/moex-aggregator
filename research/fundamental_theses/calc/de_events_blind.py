@@ -29,7 +29,8 @@ def pick():
     b = [r for r in lab if not r["debt_code"] and FIN & set(r["types"].split(";"))]
     rest = [r for r in lab if not r["debt_code"] and r not in b]
     random.seed(11)
-    return [r["id"] for r in a + b + random.sample(rest, round(0.2 * len(rest)))]
+    extra = [x for x in os.environ.get("BLIND_EXTRA_IDS", "").split(",") if x]  # строки, найденные аудитором
+    return [r["id"] for r in a + b + random.sample(rest, round(0.2 * len(rest)))] + extra
 
 
 def main():

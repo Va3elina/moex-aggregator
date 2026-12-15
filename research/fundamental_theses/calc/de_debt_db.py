@@ -24,6 +24,28 @@ def apply_factor(con, doc, f):
         con.execute("update facts set value=value*? where doc_id=? and field not like 'co_%'", (f, doc))
 
 
+LIAB = ("total_liabilities", "current_liabilities", "long_term_debt", "current_debt", "deferred_tax_liab")
+
+
+def fix_sign(con, doc):
+    """Обязательства в скобках (UK-формат, Sirius): модель отдала их с минусом. Знак переворачиваем, только если итог
+    обязательств отрицательный; верность проверяет тождество баланса дальше (протокол v3, запись 6)."""
+    tl = (con.execute("select value from facts where doc_id=? and field='total_liabilities' and own=1", (doc,)).fetchone() or [0])[0]
+    if tl < 0:
+        con.execute(f"update facts set value=-value where doc_id=? and value<0 and field in ({','.join('?' * len(LIAB))})",
+                    (doc, *LIAB))
+        return True
+    return False
+
+
+S1F = {"investment_property", "long_term_debt", "total_assets"}
+
+
+def has_s1(con, company, period):
+    got = {f for (f,) in con.execute("select field from facts where doc_id=? and own=1", (f"{company}:{period}:pdf",))}
+    return S1F <= got
+
+
 def bal_ok(d, company, period, ans):
     con = sqlite3.connect(":memory:")
     src = sqlite3.connect(os.path.join(A.DE, "fundamentals.db"))
@@ -34,7 +56,7 @@ def bal_ok(d, company, period, ans):
     except Exception as e:
         return False, f"загрузка: {e}", 1.0
     doc = f"{company}:{period}:pdf"
-    fac = scale_factor(con, doc); apply_factor(con, doc, fac)
+    fac = scale_factor(con, doc); apply_factor(con, doc, fac); fix_sign(con, doc)
     got = {f for (f,) in con.execute("select field from facts where doc_id=? and own=1", (doc,))}
     if not {"investment_property", "long_term_debt", "total_assets"} <= got:
         return False, "нет полей S1", fac
@@ -57,19 +79,27 @@ def main():
     con = de_db.connect(DB)
     st = A.read_status(); added = []
     for d, r in st.items():
-        if r["ok"] == "1" or os.path.exists(os.path.join(d, "answer_A.json")):
+        if os.path.exists(os.path.join(d, "answer_A.json")):
             continue
-        ans = next((A.STAGES[s][2] for s in ("3", "2", "1") if os.path.exists(os.path.join(d, A.STAGES[s][2]))), None)
+        # запись 6: прошедший общий фильтр, но без полей S1 (баланс не прочитан) — тоже пробуем ответы других этапов
+        if r["ok"] == "1" and has_s1(con, r["company"], r["period"]):
+            continue
+        # запись 6: берём первый ответ (этап 3 → 2 → 1), прошедший проверку баланса, а не только последний
+        ans = fac = None
+        for s_ in ("4", "3", "2", "1"):
+            a_ = A.STAGES[s_][2]
+            if os.path.exists(os.path.join(d, a_)):
+                ok, why, f_ = bal_ok(d, r["company"], r["period"], a_)
+                if ok:
+                    ans, fac = a_, f_; break
         if not ans:
             continue
-        ok, why, fac = bal_ok(d, r["company"], r["period"], ans)
-        if not ok:
-            continue
+        con.execute("delete from facts where doc_id=?", (f"{r['company']}:{r['period']}:pdf",))
         slug = d.split(os.sep + "de" + os.sep)[-1].split(os.sep)[0]
         pub = {x["period"]: x["pub"] for x in csv.DictReader(open(os.path.join(A.DE, slug, "pubdates.csv")))}.get(r["period"]) \
             or de_db.pub_safe(r["period"], r["company"], "")
         de_db.load_answer(con, r["company"], r["period"], pub, d, ans_name=ans)
-        apply_factor(con, f"{r['company']}:{r['period']}:pdf", fac); con.commit()
+        apply_factor(con, f"{r['company']}:{r['period']}:pdf", fac); fix_sign(con, f"{r['company']}:{r['period']}:pdf"); con.commit()
         added.append((r["company"], r["period"], ans, str(fac)))
     with open(os.path.join(A.DE, "hist2008", "v3", "debt_db_added.tsv"), "w") as f:
         f.write("company\tperiod\tanswer\tfactor\n"); f.writelines("\t".join(a) + "\n" for a in added)

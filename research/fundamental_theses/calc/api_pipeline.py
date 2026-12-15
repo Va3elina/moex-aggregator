@@ -15,7 +15,8 @@ import de_db, api_reader
 
 DE = os.path.join(ROOT, "de")
 STAGES = {"1": ("claude-haiku-5-5", False, "answer_api_1.json"), "2": ("claude-sonnet-5-5", True, "answer_api_2.json"),
-          "3": ("claude-haiku-5-5", True, "answer_api_3.json")}  # 3 = Haiku на широких страницах с правилами типовых случаев
+          "3": ("claude-haiku-5-5", True, "answer_api_3.json"),
+          "4": ("claude-sonnet-5-5", True, "answer_api_4.json")}  # 4 = Sonnet по списку (тест долга: отчёты без баланса)  # 3 = Haiku на широких страницах с правилами типовых случаев
 CORE = ["total_assets", "equity", "earnings", "rental_income", "cfo", "cfi", "cff", "cash_and_equiv"]
 STATUS = os.path.join(DE, "batches", "status.csv")
 
@@ -105,7 +106,9 @@ def write_status(st):
 def submit(stage):
     model, wide, out = STAGES[stage]
     st = read_status()
-    if stage == "1":
+    if stage == "4":  # список папок в файле: rest = путь к списку
+        todo = [l.strip() for l in open(sys.argv[3]) if l.strip() and not os.path.exists(os.path.join(l.strip(), out))]
+    elif stage == "1":
         todo = [d for s, c, p, d in docs() if not os.path.exists(os.path.join(d, out)) and d not in st]
     else:
         todo = [k for k, r in st.items() if r["ok"] != "1" and not os.path.exists(os.path.join(k, out))]

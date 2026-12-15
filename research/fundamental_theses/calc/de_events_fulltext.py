@@ -2,13 +2,14 @@
 Вход: de/hist2008/v3/C_events/c_adhoc_raw_*.tsv (+ text/). Выход: C_events/adhoc_labeled.tsv.
   ~/.venvs/fund/bin/python calc/de_events_fulltext.py
 """
-import csv, glob, json, os, sys
+import csv, glob, json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import de_events as E
 
 V3E = os.path.join(E.ROOT, "de", "hist2008", "v3", "C_events")
 OUT = os.path.join(V3E, "adhoc_labeled.tsv")
 MAXC = 6000
+MAXLONG = 16000
 SYSTEM = E.SYSTEM.replace("Ты размечаешь заголовки ad-hoc сообщений (инсайдерская информация, Art. 17 MAR / §15 WpHG) немецких и "
                           "люксембургских компаний недвижимости. Для каждого заголовка:",
                           "Ты размечаешь регуляторные сообщения (ad-hoc по Art. 17 MAR / §15 WpHG, RNS) компаний немецкой "
@@ -19,15 +20,34 @@ SYSTEM = SYSTEM.replace("только если в заголовке ЯВНО в
 assert "ПОЛНЫЙ текст" in SYSTEM and "в тексте ЯВНО" in SYSTEM
 
 
+KW = re.compile(r"covenant|breach|waiver|standstill|stand-still|refinanc|going concern|material uncertainty|insolv|restructur|"
+                r"rights issue|placing|capital increase|equity rais|liquidity|default|forbearance|extension of the (loan|facility)|"
+                r"kovenant|kreditvertrag|stundung|gläubiger|kapitalerhöhung|refinanzier|wandel|anleihe|liquidität|"
+                r"fortführung|sanier|zahlungsunfähig|überschuld|schutzschirm|starug|ltv|loan[- ]to[- ]value", re.I)
+
+
+def excerpt(txt):
+    """Начало + все абзацы с долговыми словами (протокол v3, запись 5): длинные итоги прячут ковенанты глубоко в тексте."""
+    flat = " ".join(txt.split())
+    if len(flat) <= MAXC:
+        return flat
+    paras = [" ".join(p.split()) for p in re.split(r"\n\s*\n|\n(?=[A-ZÄÖÜ*•])", txt) if p.strip()]
+    hit = [p for p in paras if KW.search(p)]
+    out = flat[:4000] + " […] " + " […] ".join(hit)
+    return out[:MAXLONG]
+
+
 def rows():
     out = []
     for p in sorted(glob.glob(os.path.join(V3E, "c_adhoc_raw_*.tsv"))):
         for r in csv.DictReader(open(p), delimiter="\t"):
-            tf = os.path.join(V3E, r["text_file"]) if r.get("text_file") else ""
+            tf = ""
+            if r.get("text_file"):  # в c_adhoc_raw_int.tsv путь без папки text/ — ищем в обоих местах
+                tf = next((x for x in (os.path.join(V3E, r["text_file"]), os.path.join(V3E, "text", r["text_file"])) if os.path.exists(x)), "")
             txt = open(tf, errors="ignore").read().strip() if tf and os.path.exists(tf) else ""
             out.append({"ticker": r["ticker"], "date": r["date_iso"], "time": r.get("time_cet", ""), "title": r["title"].strip(),
                         "id": r.get("eqs_id") or r.get("url"), "url": r.get("url", ""), "source": r.get("source", ""),
-                        "text": " ".join(txt.split())[:MAXC], "has_text": int(len(txt) > 200)})
+                        "text": excerpt(txt), "has_text": int(len(txt) > 200), "long": int(len(" ".join(txt.split())) > MAXC)})
     return out
 
 
