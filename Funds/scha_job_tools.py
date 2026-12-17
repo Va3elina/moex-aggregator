@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -46,6 +47,31 @@ def _cells(values) -> str:
     return " | ".join(out)
 
 
+_CYR = re.compile(r"[А-Яа-яЁё]")
+_CYR_LETTER = re.compile(r"^[А-Яа-яЁё]$")
+
+
+def _scatter(text: str) -> float:
+    """Доля одиночных русских букв среди слов. Обычная страница ≤0,3; «рассыпанная» 0,6–0,95."""
+    words = [w for w in text.split() if _CYR.search(w)]
+    if len(words) < 30:
+        return 0.0
+    return sum(1 for w in words if _CYR_LETTER.match(w)) / len(words)
+
+
+def _pdf_page_text(page) -> str:
+    """Текст страницы с раскладкой. Мелкий шрифт в ячейках (шаг строк ~2,3 pt, Рекорд, Т-Капитал,
+    ВИМ) pdfplumber с y_tolerance=3 склеивает цепочкой в одну строку — буквы соседних строк
+    перемешиваются, а строки таблицы слипаются (Алёнка 11.2026: три акции в одной строке).
+    Только такие страницы читаем заново с допуском 1,5; остальные — как раньше."""
+    text = page.extract_text(layout=True) or ""
+    if _scatter(text) > 0.5:
+        alt = page.extract_text(layout=True, y_tolerance=1.5) or ""
+        if _scatter(alt) < _scatter(text):
+            return alt
+    return text
+
+
 def extract_text(p: Path) -> str:
     ext = p.suffix.lower()
     out: list[str] = []
@@ -54,7 +80,7 @@ def extract_text(p: Path) -> str:
         with pdfplumber.open(p) as pdf:
             for i, page in enumerate(pdf.pages, 1):
                 out.append(f"===== страница {i} =====")
-                out.append(page.extract_text(layout=True) or "")
+                out.append(_pdf_page_text(page))
     elif ext in (".xls", ".xlsx"):
         import pandas as pd
         for name, df in pd.read_excel(p, sheet_name=None, header=None, dtype=str).items():
