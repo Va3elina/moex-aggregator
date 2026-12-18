@@ -383,7 +383,6 @@ export default function OnboardingTour({
                 background: 'var(--accent)',
                 color: 'var(--text-inverse)',
                 border: '2px solid var(--text-primary)',
-                boxShadow: 'var(--shadow-hard-chip)',
                 fontSize: 'var(--fs-sm)',
                 padding: 'var(--sp-2) var(--sp-3)',
                 gap: 4,

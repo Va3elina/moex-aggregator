@@ -346,6 +346,7 @@ export function CsvExportForm({ config, onClose, layout = 'dialog', onBusyChange
                     <button
                         onClick={handleDownload}
                         disabled={downloading || selectedLayers.size === 0}
+                        className="editorial-press"
                         style={{
                             width: '100%',
                             display: 'inline-flex',
@@ -360,7 +361,6 @@ export function CsvExportForm({ config, onClose, layout = 'dialog', onBusyChange
                             fontSize: 'var(--fs-base)',
                             fontWeight: 700,
                             cursor: downloading ? 'wait' : 'pointer',
-                            boxShadow: 'var(--shadow-hard-chip)',
                         }}
                     >
                         <Download size={16} />
@@ -388,6 +388,7 @@ export function CsvExportForm({ config, onClose, layout = 'dialog', onBusyChange
                     <button
                         onClick={handleDownload}
                         disabled={downloading || selectedLayers.size === 0}
+                        className="editorial-press"
                         style={{
                             display: 'inline-flex',
                             alignItems: 'center',
@@ -400,7 +401,6 @@ export function CsvExportForm({ config, onClose, layout = 'dialog', onBusyChange
                             fontSize: 'var(--fs-sm)',
                             fontWeight: 700,
                             cursor: downloading ? 'wait' : 'pointer',
-                            boxShadow: 'var(--shadow-hard-chip)',
                         }}
                     >
                         <Download size={16} />

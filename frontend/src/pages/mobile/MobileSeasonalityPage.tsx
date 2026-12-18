@@ -789,7 +789,6 @@ function ToggleRow({
         background: 'var(--bg-secondary)',
         border: '1.5px solid var(--text-primary)',
         borderRadius: 10,
-        boxShadow: '2px 2px 0 var(--text-primary)',
         cursor: 'pointer',
         font: 'inherit',
         color: 'var(--text-primary)',

@@ -484,6 +484,7 @@ export default function MultiInstrumentSearchModal({
                         <button
                             onClick={() => onConfirm(Array.from(selected))}
                             disabled={selected.size === 0}
+                            className="editorial-press"
                             style={{
                                 padding: '6px 14px',
                                 background: 'var(--accent)',
@@ -493,7 +494,6 @@ export default function MultiInstrumentSearchModal({
                                 fontSize: 'var(--fs-sm)',
                                 fontWeight: 700,
                                 cursor: selected.size === 0 ? 'not-allowed' : 'pointer',
-                                boxShadow: 'var(--shadow-hard-chip)',
                                 opacity: selected.size === 0 ? 0.5 : 1,
                             }}
                         >

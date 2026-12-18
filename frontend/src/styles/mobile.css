@@ -788,11 +788,6 @@ button.fm-screener-th.active {
 .fm-pwa-btn.primary {
   background: var(--accent);
   color: var(--text-inverse);
-  box-shadow: 2px 2px 0 var(--text-primary);
-}
-
-.fm-pwa-btn.primary:active {
-  box-shadow: none;
 }
 
 .fm-pwa-ios-steps {
@@ -1180,7 +1175,6 @@ button.fm-rail-item {
 .fm-more-btn--primary {
   background: var(--accent);
   color: var(--text-inverse);
-  box-shadow: 2px 2px 0 var(--text-primary);
 }
 .fm-more-btn:active { transform: translate(1px, 1px); }
 
@@ -1195,7 +1189,6 @@ button.fm-rail-item {
   border-radius: 12px;
   background: var(--accent);
   color: var(--text-inverse) !important;
-  box-shadow: 3px 3px 0 var(--text-primary);
 }
 .fm-more-sale-title { font-weight: 800; grid-column: 1; }
 .fm-more-sale-sub { font-size: var(--fs-sm); grid-column: 1; opacity: 0.9; }

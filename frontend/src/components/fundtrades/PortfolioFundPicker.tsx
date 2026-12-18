@@ -791,7 +791,6 @@ function PickerModal({
                                                                     fontWeight: 700,
                                                                     whiteSpace: 'nowrap',
                                                                     cursor: 'pointer',
-                                                                    boxShadow: '3px 3px 0 var(--text-primary)',
                                                                 }}
                                                             >
                                                                 {t('Выключены · вернуть')}
@@ -826,7 +825,6 @@ function PickerModal({
                                 fontSize: 'var(--fs-sm)',
                                 fontWeight: 700,
                                 cursor: 'pointer',
-                                boxShadow: '3px 3px 0 var(--text-primary)',
                             }}
                         >
                             {t('Готово')}{allSelected ? '' : ` · ${draft.size}`}

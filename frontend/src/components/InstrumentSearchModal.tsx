@@ -769,7 +769,6 @@ export default function InstrumentSearchModal({ onSelect, onClose, filterType, e
                     backgroundColor: 'var(--accent)',
                     color: 'var(--text-inverse)',
                     border: '2px solid var(--text-primary)',
-                    boxShadow: 'var(--shadow-hard-chip, 4px 4px 0 var(--text-primary))',
                     fontSize: 'var(--fs-base)',
                   }}
                 >
