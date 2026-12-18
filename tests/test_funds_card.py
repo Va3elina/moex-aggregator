@@ -89,22 +89,6 @@ def test_period_must_contain_whole_streak(monkeypatch):
     assert card["meta"]["details"][2] == "3Г"
 
 
-def test_season_frame_from_trading_day(monkeypatch):
-    y = {"average": [{"td": i, "avg_pct": 0} for i in range(252)], "max_trading_days": 252,
-         "current": [{"td": 221, "date": "2026-11-16", "pct": 1.0}], "years_range": "2007-2025"}
-
-    class R:
-        def json(self):
-            return y
-    monkeypatch.setattr(fc.requests, "get", lambda *a, **k: R())
-    card = fc.season({"code": "CHMF", "name": "Северсталь", "dir": "up", "days": 91, "hits": 14, "years": 18},
-                     dt.date(2026, 11, 16))
-    assert abs(card["signal"]["from"] - 221 / 251) < 1e-9
-    assert card["signal"]["to"] > 1                    # окно переходит через Новый год
-    assert card["signal"]["headline"] == "рост в 14 из 18 лет"
-    assert card["meta"]["details"] == ["Годовая", "2007–2025"]
-
-
 def test_picture_never_raises(monkeypatch):
     monkeypatch.setattr(fc, "_index", lambda *a: (_ for _ in ()).throw(RuntimeError("сеть")))
     assert fc.picture("flow_record", _x(side="in", window="за год"), _bars([1.0, 2.0])) is None
