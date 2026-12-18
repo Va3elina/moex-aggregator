@@ -1299,7 +1299,7 @@ function EndpointBlock({ ep, apiKey, lang, onLangChange, locked }: EndpointBlock
                     {locked ? (
                         <Link
                             to="/pricing"
-                            className="api-try-btn"
+                            className="api-try-btn editorial-press"
                             style={{ textDecoration: 'none' }}
                         >
                             <Lock size={12} />
@@ -1309,7 +1309,7 @@ function EndpointBlock({ ep, apiKey, lang, onLangChange, locked }: EndpointBlock
                         <button
                             onClick={handleTry}
                             disabled={loading}
-                            className="api-try-btn"
+                            className="api-try-btn editorial-press"
                         >
                             <Play size={12} />
                             {loading ? 'Отправляем…' : ep.params.length > 0 ? 'Отправить запрос' : 'Попробовать'}
@@ -2157,7 +2157,6 @@ const INLINE_STYLES = `
     font-size: var(--fs-sm);
     font-weight: 700;
     cursor: pointer;
-    box-shadow: var(--shadow-hard-chip, none);
     font-family: inherit;
 }
 .api-try-btn:disabled {

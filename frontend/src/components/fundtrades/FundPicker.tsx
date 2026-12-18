@@ -638,7 +638,6 @@ function FundPickerModal({
                                     fontSize: 'var(--fs-sm)',
                                     fontWeight: 700,
                                     cursor: 'pointer',
-                                    boxShadow: '3px 3px 0 var(--text-primary)',
                                 }}
                             >
                                 {t('Готово')}{allActive ? '' : ` · ${selected.size}`}

@@ -217,7 +217,6 @@ export default function FounderOfferBanner() {
               border: '2px solid var(--text-primary, #0A0A0A)',
               background: 'var(--accent, #FF5C2B)', color: '#fff', fontWeight: 800,
               fontSize: 'var(--fs-base, 1rem)', cursor: 'pointer',
-              boxShadow: 'var(--shadow-hard-chip, 2px 2px 0 var(--text-primary, #0A0A0A))',
             }}
           >
             {COPY.cta}

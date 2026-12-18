@@ -263,7 +263,6 @@ function LockedView() {
                 fontSize: 'var(--fs-sm)',
                 fontWeight: 700,
                 cursor: 'pointer',
-                boxShadow: 'var(--shadow-hard-chip)',
               }}
             >
               <Sparkles size={14} />

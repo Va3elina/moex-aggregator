@@ -80,7 +80,7 @@ export default function LockedSnapshotTeaser({
         <button
           onClick={open}
           className="editorial-press"
-          style={{ background: 'var(--accent)', color: 'var(--text-inverse)', fontWeight: 800, fontSize: 'var(--fs-sm, .9rem)', border: '2px solid var(--text-primary)', borderRadius: 999, padding: '10px 20px', cursor: 'pointer', boxShadow: '3px 3px 0 var(--text-primary)' }}
+          style={{ background: 'var(--accent)', color: 'var(--text-inverse)', fontWeight: 800, fontSize: 'var(--fs-sm, .9rem)', border: '2px solid var(--text-primary)', borderRadius: 999, padding: '10px 20px', cursor: 'pointer' }}
         >
           {t('Открыть свежий срез')}
         </button>

@@ -187,6 +187,7 @@ function LockedView() {
                                 indicator: 'fund_trades',
                             })
                         }
+                        className="editorial-press"
                         style={{
                             display: 'inline-flex',
                             alignItems: 'center',
@@ -199,7 +200,6 @@ function LockedView() {
                             fontSize: 'var(--fs-sm)',
                             fontWeight: 700,
                             cursor: 'pointer',
-                            boxShadow: 'var(--shadow-hard-chip)',
                         }}
                     >
                         <Sparkles size={14} />
