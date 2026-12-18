@@ -945,7 +945,7 @@ export default function MobileFundTradesPage() {
                     variant="inline"
                     availableMonths={portfolioMovers?.available_months ?? []}
                     value={portfolioMoversRange}
-                    onChange={(r) => { setPortfolioMoversRange(r); setMoversRangeOpen(false); setTimeSheetOpen(false); }}
+                    onChange={(r, done) => { setPortfolioMoversRange(r); if (done) { setMoversRangeOpen(false); setTimeSheetOpen(false); } }}
                     onReset={() => { setPortfolioMoversRange(null); setMoversRangeOpen(false); }}
                     monthLocked={isMoversRangeMonthLocked}
                   />
