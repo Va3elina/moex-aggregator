@@ -6,10 +6,14 @@
 // цель май = «апр – май 2024» (что изменилось между составом на конец марта и на
 // конец мая), поэтому пресет 1М и диапазон апр→май дают одинаковый результат.
 //
-// Первый клик — просто якорь, направление задаёт второй: кликнул позже якоря —
-// якорь стал базой, кликнул раньше — якорь стал целью. Месяцы без снапшота серые
-// и не кликаются; месяцы под тарифной задержкой (Free/гость) — с замочком, клик
-// уходит в onLockedClick.
+// В сетке — месяцы СДЕЛОК, а не снапшоты: клик по «ноя» = сделки за ноябрь
+// (база — предыдущий состав, цель — ноябрь). Первый клик сразу применяет этот
+// месяц (onChange(r, false), пикер остаётся открытым); второй клик по другому
+// месяцу растягивает выбор в диапазон в любую сторону и закрывает пикер
+// (onChange(r, true)). Раньше месяц в сетке был снапшотом, и ради одного ноября
+// приходилось кликать «окт» → «ноя». Самый ранний месяц базы не имеет — он
+// неактивен. Месяцы без снапшота не рисуются; месяцы под тарифной задержкой
+// (Free/гость) — с замочком, клик уходит в onLockedClick.
 //
 // Порядок в сетке ПЕРЕВЁРНУТ (год свежее — выше, внутри года дек → янв): так время
 // монотонно растёт вверх, декабрь встаёт под январём следующего года, и диапазон
@@ -73,7 +77,9 @@ interface Props {
     availableMonths: string[];
     /** Текущий диапазон; null = активен пресет. */
     value: MonthRange | null;
-    onChange: (r: MonthRange) => void;
+    /** done=false — применён один месяц, выбор ещё можно растянуть вторым кликом;
+     *  done=true — выбор закончен (пикер закрывается, sheet можно закрыть). */
+    onChange: (r: MonthRange, done: boolean) => void;
     /** Сброс к пресету (кнопка «Сбросить» в подвале сетки). */
     onReset: () => void;
     /** Месяц закрыт тарифной задержкой (Free/гость) — замочек вместо выбора. */
@@ -101,7 +107,7 @@ export default function MonthRangePicker({
         featureName: t('свой период'),
         indicator: 'fund_trades',
     });
-    // pending — первый выбранный месяц (база), ждём второй клик.
+    // pending — первый кликнутый месяц сделок (уже применён), ждём второй клик.
     const [pending, setPending] = useState<string | null>(null);
     const [hover, setHover] = useState<string | null>(null);
     const wrapRef = useRef<HTMLDivElement>(null);
@@ -137,15 +143,35 @@ export default function MonthRangePicker({
         return Array.from(map.entries()).sort((a, b) => b[0] - a[0]);
     }, [availableMonths]);
 
+    // Все снапшоты по возрастанию — чтобы найти базу (предыдущий состав) месяца сделок.
+    const sorted = useMemo(
+        () => years.flatMap(([, cells]) => cells.filter((c): c is string => !!c)).sort(),
+        [years],
+    );
+    const baseOf = (iso: string): string | null => {
+        let base: string | null = null;
+        for (const s of sorted) { if (s < iso) base = s; else break; }
+        return base;
+    };
+    // Первый месяц сделок диапазона = первый снапшот после базы.
+    const firstTradeAfter = (baseISO: string) => sorted.find((s) => s > baseISO) ?? null;
+
     const pick = (iso: string) => {
         // Заперт тарифом: сетка открыта и читаема, но выбор месяца ведёт в
         // апселл (в inline-варианте кнопки нет — это единственный вход).
         if (!canUseRange) { promptRangeUpgrade(); return; }
         if (monthLocked?.(iso)) { onLockedClick?.(iso); return; }
-        if (!pending) { setPending(iso); return; }
-        if (iso === pending) { setPending(null); return; }
-        // Первый клик — якорь без роли: второй клик решает, вперёд диапазон или назад.
-        onChange(iso < pending ? { from: iso, to: pending } : { from: pending, to: iso });
+        const base = baseOf(iso);
+        if (!base) return; // самый ранний месяц: сравнить не с чем
+        if (!pending) {
+            // Один клик = один месяц, применяем сразу; второй клик растянет диапазон.
+            setPending(iso);
+            onChange({ from: base, to: iso }, false);
+            return;
+        }
+        const lo = iso < pending ? iso : pending;
+        const hi = iso < pending ? pending : iso;
+        onChange({ from: baseOf(lo)!, to: hi }, true);
         setPending(null);
         setOpen(false);
     };
@@ -156,7 +182,7 @@ export default function MonthRangePicker({
     const preview = pending && hover && hover !== pending ? hover : null;
     const edgeA = pending
         ? (preview && preview < pending ? preview : pending)
-        : (value?.from ?? null);
+        : (value ? firstTradeAfter(value.from) : null);
     const edgeB = pending
         ? (preview ? (preview < pending ? pending : preview) : null)
         : (value?.to ?? null);
@@ -164,8 +190,8 @@ export default function MonthRangePicker({
     const inRange = (iso: string) => !!edgeA && !!edgeB && iso > edgeA && iso < edgeB;
 
     const hint = pending
-        ? t('{{month}} → выберите вторую границу', { month: `${monthShort(isoMonth(pending))} ${isoYear(pending)}` })
-        : t('Выберите два месяца — с какого по какой');
+        ? t('{{month}} выбран. Нужен диапазон — кликните второй месяц', { month: `${monthName(isoMonth(pending))} ${isoYear(pending)}` })
+        : t('Клик — один месяц, второй клик — диапазон');
 
     const grid = (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -185,13 +211,17 @@ export default function MonthRangePicker({
                                 // (иначе колонки годов разъедутся), но не рисуем.
                                 if (!iso) return <span key={m} aria-hidden="true" />;
                                 const locked = !!monthLocked?.(iso);
+                                const noBase = !baseOf(iso);
                                 const edge = isEdge(iso);
                                 const mid = inRange(iso);
                                 return (
                                     <button
                                         key={m}
                                         type="button"
-                                        title={locked ? t('Свежий срез — по подписке') : undefined}
+                                        title={noBase
+                                            ? t('Первый месяц в данных — не с чем сравнить')
+                                            : locked ? t('Свежий срез — по подписке') : undefined}
+                                        disabled={noBase}
                                         onClick={() => pick(iso)}
                                         onMouseEnter={() => setHover(iso)}
                                         onMouseLeave={() => setHover((h) => (h === iso ? null : h))}
@@ -207,8 +237,9 @@ export default function MonthRangePicker({
                                                     : 'transparent',
                                             // Тарифный locked не затемняем (2026-08-10) —
                                             // замочек есть, клик ведёт в апселл.
-                                            color: edge ? 'var(--text-inverse)' : 'var(--text-primary)',
-                                            cursor: 'pointer',
+                                            color: edge ? 'var(--text-inverse)' : noBase ? 'var(--text-muted)' : 'var(--text-primary)',
+                                            opacity: noBase ? 0.45 : 1,
+                                            cursor: noBase ? 'default' : 'pointer',
                                             transition: 'background-color 0.12s ease, color 0.12s ease',
                                         }}
                                     >
