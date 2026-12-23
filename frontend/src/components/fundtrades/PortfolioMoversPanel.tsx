@@ -3,7 +3,7 @@
 // (месяц / полгода / год / 3 года) across выбранных фондов, консенсусом из /movers.
 //
 // Редизайн (июль 2026, макет Claude Design): переключатель периода 1М/6М/1Г
-// живёт в шапке блока (prop onPeriodChange), под заголовком — фактический
+// живёт в шапке блока (prop onPeriodChange), рядом с заголовком — фактические
 // месяцы сделок консенсуса («фев – июл 2026», для 1М — «июль 2026»). Полосы
 // нейтральные, величины тёмные: направление читается секциями «Чистые покупки ↑» /
 // «Чистые продажи ↓», единица (млрд/млн ₽) приглушена отдельным спаном.
@@ -137,11 +137,13 @@ export default function PortfolioMoversPanel({
 
     const head = (
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap', marginBottom: 4 }}>
-            {/* Заголовок + период стопкой, выровнены по верху — текст не провисает
-                относительно высокого сегмент-контрола справа. */}
-            <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+            {/* Заголовок и период в один ряд по базовой линии; блок прижат к верху,
+                вровень с заголовком «Состав портфеля» справа. Длинный диапазон
+                («ноя 2025 – окт 2026») в узкой колонке сам уходит под заголовок:
+                flex-basis 0 не даёт ему вытолкнуть переключатель на новую строку. */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8, rowGap: 2, flex: '1 1 0', minWidth: 'min-content' }}>
                 <span style={{ fontSize: 'var(--fs-lg)', fontWeight: 800, letterSpacing: '-0.01em', lineHeight: 1.1, color: 'var(--text-primary)' }}>{t('Сделки')}</span>
-                <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 600, color: 'var(--text-muted)', marginTop: 2 }}>{sub}</span>
+                <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 600, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{sub}</span>
             </div>
             {onPeriodChange && (
                 // align-items: stretch — кнопка-календарь тянется в высоту сегментов.
