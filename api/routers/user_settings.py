@@ -127,12 +127,9 @@ def put_signal_prefs(body: SignalPrefsBody, user: User = Depends(get_current_use
 
 
 # Активы для скрытия в настройках сигналов — свои у каждого вида (Вадим 18.11: «называются одинаково, но они
-# разные»): рекорды позиций — фьючерсы (ключ oi:<базовый тикер>, как signals/record_notify), сезонность — индексы,
-# валюты, золото и акции с фьючерсом (ключ se:<код>, как signals/insights/season.assets).
+# разные»): рекорды позиций — фьючерсы (ключ oi:<базовый тикер>, как signals/record_notify). Сезонность из бота
+# убрана 02.12.2026 (проверка на истории: не лучше случайной даты).
 SIGNAL_GROUPS = ("Акции", "Валюта", "Индексы", "Сырьё")
-SEASON_INDEXES = (("IMOEX", "Индекс МосБиржи", "Индексы"), ("RTSI", "Индекс РТС", "Индексы"),
-                  ("RGBI", "Индекс гособлигаций", "Индексы"), ("USD000UTSTOM", "Доллар", "Валюта"),
-                  ("CNYRUB_TOM", "Юань", "Валюта"), ("EUR_RUB__TOM", "Евро", "Валюта"), ("GLDRUB_TOM", "Золото", "Сырьё"))
 
 
 @router.get("/signals/assets")
@@ -141,12 +138,6 @@ def signal_assets(user: User = Depends(get_current_user), db: Session = Depends(
         SELECT sectype, min(name), min("group") FROM instruments
         WHERE type = 'futures' AND NOT hidden AND "group" = ANY(:g)
         GROUP BY sectype ORDER BY min("group"), min(name)"""), {"g": list(SIGNAL_GROUPS)}).all()
-    stocks = db.execute(text("""
-        SELECT stock_ticker, max(display_name) FROM ticker_futures_map
-        WHERE display_name IS NOT NULL AND stock_ticker <> ALL(:ix)
-        GROUP BY stock_ticker ORDER BY max(display_name)"""), {"ix": [c for c, _, _ in SEASON_INDEXES]}).all()
     return {
         "oi_record": [{"key": f"oi:{s}", "code": s, "name": n, "group": g} for s, n, g in fut],
-        "season": [{"key": f"se:{c}", "code": c, "name": n, "group": g} for c, n, g in SEASON_INDEXES]
-                  + [{"key": f"se:{c}", "code": c, "name": n, "group": "Акции"} for c, n in stocks],
     }
