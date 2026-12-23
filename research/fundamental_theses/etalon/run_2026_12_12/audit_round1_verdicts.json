@@ -1,0 +1,422 @@
+[
+ {
+  "id": 1,
+  "verdict": "OK",
+  "correct_value": "(285 389)",
+  "where": "MTLR_2025 p5",
+  "comment": ""
+ },
+ {
+  "id": 2,
+  "verdict": "OK",
+  "correct_value": "(50,604)",
+  "where": "CHMF_2025 p8",
+  "comment": ""
+ },
+ {
+  "id": 3,
+  "verdict": "OK",
+  "correct_value": "185 420",
+  "where": "NLMK_2024 p11",
+  "comment": ""
+ },
+ {
+  "id": 4,
+  "verdict": "OK",
+  "correct_value": "6,890",
+  "where": "MTSS_2024 p16",
+  "comment": ""
+ },
+ {
+  "id": 5,
+  "verdict": "OK",
+  "correct_value": "5 150",
+  "where": "NLMK_2024 p12",
+  "comment": ""
+ },
+ {
+  "id": 6,
+  "verdict": "OK",
+  "correct_value": "544 425 405",
+  "where": "MGNT_2023 p10",
+  "comment": ""
+ },
+ {
+  "id": 7,
+  "verdict": "OK",
+  "correct_value": "203 837",
+  "where": "AFLT_2025 p12",
+  "comment": ""
+ },
+ {
+  "id": 8,
+  "verdict": "DEFINITION",
+  "correct_value": "134 097 502",
+  "where": "MGNT_2024 p12, строки 11-12",
+  "comment": "Взята только «Амортизация и обесценение ОС и ППИ» (129 166 216); отдельной строкой идёт амортизация и обесценение НМА 4 931 286 тыс. Полная амортизация = 134 097 502; к тому же обе строки включают обесценение."
+ },
+ {
+  "id": 9,
+  "verdict": "OK",
+  "correct_value": "29 299",
+  "where": "AFKS_2023 p10",
+  "comment": ""
+ },
+ {
+  "id": 10,
+  "verdict": "OK",
+  "correct_value": "(88 240 305)",
+  "where": "MGNT_2024 p12",
+  "comment": ""
+ },
+ {
+  "id": 11,
+  "verdict": "OK",
+  "correct_value": "3 284",
+  "where": "MTLR_2025 p5",
+  "comment": "Строки «Процентные доходы» в ОПУ нет, взяты «Финансовые доходы» — допустимо по словарю (с пометкой в notes)."
+ },
+ {
+  "id": 12,
+  "verdict": "OK",
+  "correct_value": "245,959",
+  "where": "CHMF_2025 p7",
+  "comment": ""
+ },
+ {
+  "id": 13,
+  "verdict": "OK",
+  "correct_value": "97 059",
+  "where": "NLMK_2023 p7",
+  "comment": "У строки значок «11*»; столбец 2022 из отчёта 2023 года."
+ },
+ {
+  "id": 14,
+  "verdict": "OK",
+  "correct_value": "428",
+  "where": "SMLT_2023 p11",
+  "comment": ""
+ },
+ {
+  "id": 15,
+  "verdict": "OK",
+  "correct_value": "(845)",
+  "where": "MTLR_2024 p11",
+  "comment": ""
+ },
+ {
+  "id": 16,
+  "verdict": "WRONG_UNITS",
+  "correct_value": "63 149 млн руб.",
+  "where": "NLMK_2025 p8, «Прибыль за год»",
+  "comment": "Число и год верны, но отчёт в миллионах рублей («в миллионах российских рублей»), а заявлено 1e3 (тыс.) — занижение в 1000 раз."
+ },
+ {
+  "id": 17,
+  "verdict": "OK",
+  "correct_value": "451 417",
+  "where": "SMLT_2025 p11",
+  "comment": ""
+ },
+ {
+  "id": 18,
+  "verdict": "OK",
+  "correct_value": "16 799",
+  "where": "MVID_2024 p15",
+  "comment": ""
+ },
+ {
+  "id": 19,
+  "verdict": "OK",
+  "correct_value": "107,757",
+  "where": "CHMF_2023 p7",
+  "comment": "«Краткосрочное долговое финансирование»."
+ },
+ {
+  "id": 20,
+  "verdict": "OK",
+  "correct_value": "15,462",
+  "where": "MTSS_2025 p9",
+  "comment": ""
+ },
+ {
+  "id": 21,
+  "verdict": "OK",
+  "correct_value": "116 187",
+  "where": "AFKS_2023 p9",
+  "comment": ""
+ },
+ {
+  "id": 22,
+  "verdict": "OK",
+  "correct_value": "139 974",
+  "where": "NLMK_2024 p7",
+  "comment": ""
+ },
+ {
+  "id": 23,
+  "verdict": "OK",
+  "correct_value": "156 548",
+  "where": "NLMK_2023 p7",
+  "comment": ""
+ },
+ {
+  "id": 24,
+  "verdict": "OK",
+  "correct_value": "39 113",
+  "where": "AFLT_2025 p11",
+  "comment": ""
+ },
+ {
+  "id": 25,
+  "verdict": "OK",
+  "correct_value": "(29 682)",
+  "where": "MTLR_2023 p5",
+  "comment": "«Финансовые расходы» одной строкой — допустимо по словарю."
+ },
+ {
+  "id": 26,
+  "verdict": "OK",
+  "correct_value": "1 429 543 267",
+  "where": "MGNT_2023 p10",
+  "comment": ""
+ },
+ {
+  "id": 27,
+  "verdict": "OK",
+  "correct_value": "3 441 175",
+  "where": "ASTR_2023 p32",
+  "comment": "Взято из примечания 13 (p32), т.к. баланс p7 — скан без текста; значение совпадает с балансом (3 441 175)."
+ },
+ {
+  "id": 28,
+  "verdict": "OK",
+  "correct_value": "19 826 633",
+  "where": "HEAD_2025 p8",
+  "comment": ""
+ },
+ {
+  "id": 29,
+  "verdict": "OK",
+  "correct_value": "6 344 958",
+  "where": "ASTR_2025 p8",
+  "comment": ""
+ },
+ {
+  "id": 30,
+  "verdict": "OK",
+  "correct_value": "(115 509)",
+  "where": "AFKS_2025 p14",
+  "comment": "Только ОС и инвест. недвижимость; НМА (73 793) — отдельной строкой, должна быть в extra. 2024 пересмотрен (*)."
+ },
+ {
+  "id": 31,
+  "verdict": "OK",
+  "correct_value": "74 513",
+  "where": "MVID_2023 p9",
+  "comment": "Строка «Кредиты и прочие финансовые обязательства»."
+ },
+ {
+  "id": 32,
+  "verdict": "OK",
+  "correct_value": "(10 591)",
+  "where": "SMLT_2024 p16",
+  "comment": ""
+ },
+ {
+  "id": 33,
+  "verdict": "OK",
+  "correct_value": "3 083 601",
+  "where": "ASTR_2025 p31",
+  "comment": "Взято из примечания 20 (p31), баланс p7 — скан; совпадает (3 083 601)."
+ },
+ {
+  "id": 34,
+  "verdict": "OK",
+  "correct_value": "(268 485)",
+  "where": "AFKS_2025 p8",
+  "comment": "«Финансовые расходы» одной строкой; столбец 2024 помечен «(Пересмотрено)*»."
+ },
+ {
+  "id": 35,
+  "verdict": "OK",
+  "correct_value": "95,951",
+  "where": "MTSS_2024 p11",
+  "comment": ""
+ },
+ {
+  "id": 36,
+  "verdict": "OK",
+  "correct_value": "474 943",
+  "where": "NLMK_2025 p7",
+  "comment": ""
+ },
+ {
+  "id": 37,
+  "verdict": "OK",
+  "correct_value": "21 824",
+  "where": "SMLT_2024 p10",
+  "comment": ""
+ },
+ {
+  "id": 38,
+  "verdict": "OK",
+  "correct_value": "9 334 716",
+  "where": "HEAD_2025 p11",
+  "comment": ""
+ },
+ {
+  "id": 39,
+  "verdict": "OK",
+  "correct_value": "(1 006)",
+  "where": "NLMK_2025 p12",
+  "comment": ""
+ },
+ {
+  "id": 40,
+  "verdict": "OK",
+  "correct_value": "45 002 564",
+  "where": "MGNT_2025 p12",
+  "comment": ""
+ },
+ {
+  "id": 41,
+  "verdict": "OK",
+  "correct_value": "678 232",
+  "where": "SMLT_2023 p10",
+  "comment": ""
+ },
+ {
+  "id": 42,
+  "verdict": "OK",
+  "correct_value": "709 470",
+  "where": "SMLT_2024 p11",
+  "comment": "Столбец 2023 помечен * (корректировки, прим. 4(b)); итог 709 470 не изменился."
+ },
+ {
+  "id": 43,
+  "verdict": "OK",
+  "correct_value": "(7 510)",
+  "where": "AFLT_2023 p14",
+  "comment": ""
+ },
+ {
+  "id": 44,
+  "verdict": "OK",
+  "correct_value": "10 244",
+  "where": "AFKS_2023 p7",
+  "comment": "«Финансовые доходы» одной строкой — допустимо по словарю."
+ },
+ {
+  "id": 45,
+  "verdict": "OK",
+  "correct_value": "(252 900)",
+  "where": "AFKS_2025 p13",
+  "comment": "Столбец 2024 «(Пересмотрено)*»."
+ },
+ {
+  "id": 46,
+  "verdict": "OK",
+  "correct_value": "25 378",
+  "where": "SMLT_2024 p10",
+  "comment": ""
+ },
+ {
+  "id": 47,
+  "verdict": "OK",
+  "correct_value": "45 436",
+  "where": "NLMK_2024 p11",
+  "comment": ""
+ },
+ {
+  "id": 48,
+  "verdict": "OK",
+  "correct_value": "113,003",
+  "where": "MTSS_2023 p12",
+  "comment": ""
+ },
+ {
+  "id": 49,
+  "verdict": "OK",
+  "correct_value": "(25,488)",
+  "where": "CHMF_2023 p8",
+  "comment": ""
+ },
+ {
+  "id": 50,
+  "verdict": "OK",
+  "correct_value": "(21 458)",
+  "where": "AFLT_2023 p14",
+  "comment": ""
+ },
+ {
+  "id": 51,
+  "verdict": "OK",
+  "correct_value": "1 563 913 815",
+  "where": "MGNT_2025 p10",
+  "comment": ""
+ },
+ {
+  "id": 52,
+  "verdict": "OK",
+  "correct_value": "118 039",
+  "where": "MTLR_2023 p56",
+  "comment": "Взято из примечания 15.1 (p56), баланс p6 — скан; совпадает (118 039)."
+ },
+ {
+  "id": 53,
+  "verdict": "OK",
+  "correct_value": "(99 462)",
+  "where": "AFLT_2024 p13",
+  "comment": ""
+ },
+ {
+  "id": 54,
+  "verdict": "OK",
+  "correct_value": "155 092",
+  "where": "NLMK_2024 p7",
+  "comment": ""
+ },
+ {
+  "id": 55,
+  "verdict": "OK",
+  "correct_value": "3 509 225 556",
+  "where": "MGNT_2025 p11",
+  "comment": ""
+ },
+ {
+  "id": 56,
+  "verdict": "OK",
+  "correct_value": "1 212 768",
+  "where": "AFLT_2024 p11",
+  "comment": "Столбец 2023 помечен * (пересчитано)."
+ },
+ {
+  "id": 57,
+  "verdict": "WRONG_UNITS",
+  "correct_value": "1,516,963 млн руб.",
+  "where": "MTSS_2024 p10, «ИТОГО АКТИВЫ» 2024",
+  "comment": "Напечатано 1,516,963; заявлено «1,516» — обрезано на разделителе тысяч (значение занижено в 1000 раз)."
+ },
+ {
+  "id": 58,
+  "verdict": "OK",
+  "correct_value": "39 618 860",
+  "where": "HEAD_2024 p8",
+  "comment": ""
+ },
+ {
+  "id": 59,
+  "verdict": "OK",
+  "correct_value": "367 451",
+  "where": "MVID_2024 p12",
+  "comment": ""
+ },
+ {
+  "id": 60,
+  "verdict": "OK",
+  "correct_value": "(169 842)",
+  "where": "ASTR_2023 p10",
+  "comment": "Только ОС; «Создание НМА» (417 601) и «Приобретение НМА» (53 438) — в extra."
+ }
+]
