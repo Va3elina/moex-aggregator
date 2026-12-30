@@ -1,7 +1,12 @@
 """Рекордные притоки и оттоки «Денег в фондах» → отдельное сообщение на каждый рекорд в @framesignalbot (бот сигналов; из Редакции вернули 06.11.2026) (личка админа).
 
 Модель та же, что у рекордов позиций физлиц (signals/record_notify.py): рекорд — поток, какого не было 3 месяца,
-полгода, год, 2, 3, 5 лет или за всё время (окна, повторы и пауза — оттуда же: window, due, COOLDOWN_DAYS).
+полгода, год, 2, 3, 5 лет или за всё время (окна — оттуда же: window, RANK).
+
+Повторы — своё правило, без паузы 30 дней (Вадим 30.12: приток 45 млрд ₽ за 29.12 промолчал, потому что 04.12 уже был
+рекорд с тем же окном): один рекорд — одно сообщение на столбец. Новый день, неделя или месяц с рекордом — сразу; внутри
+той же недели или месяца, пока сумма копится, повтор — только если окно стало длиннее («за год» → «за 3 года»).
+Совпали горизонты — одно сообщение по старшему, дневной рекорд в нём отдельной строкой.
 
 Всё, что в сообщении, читатель видит на сайте (Вадим 26.10):
   • столбцы — ровно графика притоков-оттоков (api/services/fund_flows: тот же код, что /api/funds/flows, с поправками
@@ -38,12 +43,13 @@ from api.services import fund_flows as ff  # noqa: E402
 from signals import funds_card, signal_marks  # noqa: E402
 from signals.framesignal import SITE, send, send_photo  # noqa: E402
 from signals.insights import fresh  # noqa: E402
-from signals.record_notify import COOLDOWN_DAYS, RANK, due, window  # noqa: E402
+from signals.record_notify import RANK, window  # noqa: E402
 
 NAME = "funds_flow_notify"
 SENT_FILE = os.path.join(fresh.STATE_DIR, f"{NAME}.sent.json")
 HORIZONS = {"1d": "за день", "1w": "за неделю", "1m": "за месяц"}
 SIDES = {"in": "Приток", "out": "Отток"}
+KEEP_SENT_DAYS = 40                   # сколько помнить отправленное: дольше самого длинного столбца (месяц)
 MIN_HISTORY_DAYS = 365                # на короткой истории «за всё время» ничего не значит
 # подписи групп как в таблице фондов (FundsTable: «Управляемые фонды акций» → «Управляемые фонды»)
 SUBCAT_LABEL = {"Управляемые фонды акций": "Управляемые фонды"}
@@ -172,7 +178,12 @@ def message(x: dict) -> str:
             nums += f" · прежний рекорд {bn(prev['flow'])}, {day_label(prev['period_end'])}"
     elif x.get("prev_day") and x.get("prev_flow") is not None:
         nums += f" · {'больше' if sgn > 0 else 'сильнее'} было {day_label(x['prev_day'])}: {bn(x['prev_flow'])}"
-    return f"{mark(x['window'])}<b>{html.escape(x['name'])}</b>\n{html.escape(line)}\n{html.escape(nums)}"
+    out = f"{mark(x['window'])}<b>{html.escape(x['name'])}</b>\n{html.escape(line)}\n{html.escape(nums)}"
+    # дневной рекорд, свёрнутый в неделю или месяц (senior_only), — своей строкой, иначе его не видно (Вадим 30.12)
+    d = next((y for y in x.get("folded", []) if y["tf"] == "1d"), None)
+    if d:
+        out += "\n" + html.escape(f"в том числе за день {bn(d['flow'])} — рекорд {d['window']}")
+    return out
 
 
 def senior_only(new: list) -> list:
@@ -192,6 +203,19 @@ def senior_only(new: list) -> list:
 
 def _key(x: dict) -> str:
     return f"{x['cat']}|{x['sub'] or '*'}|{x['side']}|{x['tf']}"
+
+
+def _slot(d: date, tf: str):
+    """Столбец графика, где лежит день: сам день, ISO-неделя или месяц."""
+    return d if tf == "1d" else ff.period_key(d, tf)
+
+
+def due(x: dict, prev: dict | None) -> bool:
+    """Слать ли рекорд: об этом столбце ещё не писали или окно стало длиннее отправленного. prev — запись SENT_FILE по
+    тому же срезу, стороне и горизонту."""
+    if prev is None or RANK[x["window"]] < prev["rank"]:
+        return True
+    return _slot(x["day"], x["tf"]) > _slot(date.fromisoformat(prev["day"]), x["tf"])
 
 
 def _load_sent() -> dict:
@@ -214,7 +238,7 @@ def run_once(dry_run: bool = False) -> dict:
     if day is None:
         return summary
     sent = _load_sent()
-    new = senior_only([x for x in recs if due(x, sent.get(_key(x)), x["day"])])
+    new = senior_only([x for x in recs if due(x, sent.get(_key(x)))])
     new.sort(key=lambda x: (RANK[x["window"]], x["cat"], x["sub"] or "", list(HORIZONS).index(x["tf"]), x["side"]))
     summary["new"] = len(new)
     delivered = []
@@ -240,7 +264,7 @@ def run_once(dry_run: bool = False) -> dict:
             summary["failed"] += 1
         time.sleep(1.1)                   # лимит Telegram — около сообщения в секунду на чат
     if not dry_run and new:
-        _save_sent(sent, (day - timedelta(days=COOLDOWN_DAYS + 7)).isoformat())
+        _save_sent(sent, (day - timedelta(days=KEEP_SENT_DAYS)).isoformat())
     for x in recs:
         x.pop("_bars", None)              # столбики нужны только картинке — в повод заводу не едут
     summary["leads"] = to_factory(delivered, "record", dry_run)
