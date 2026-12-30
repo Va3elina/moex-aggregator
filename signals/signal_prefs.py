@@ -7,9 +7,9 @@ users.telegram_chat_id = чат → user_settings.data[PREFS_KEY] (строка 
 Формат (всё необязательное, по умолчанию «включено»):
     {"on": true,
      "types": {"oi_record": {"on": true, "min": "3m", "markets": ["Акции", ...], "modes": ["positions", "participants"]},
-               "funds_flow": {"on": true, "min": "3m"}, "funds_streak": {"on": true}, "season": {"on": true},
+               "funds_flow": {"on": true, "min": "3m"}, "funds_streak": {"on": true},
                "strength": {"on": true}, "buffett": {"on": true}, "fund_trades": {"on": true}, "cbr_flows": {"on": true}},
-     "types": {..., "oi_record": {..., "hidden": ["oi:SR"]}, "season": {"hidden": ["se:SBER"]}},   # по виду
+     "types": {..., "oi_record": {..., "hidden": ["oi:SR"]}},   # по виду
      "hidden": [...],                                            # прежний общий список (ещё читается)
      "quiet": {"on": false, "from": "23:00", "to": "08:00"}}
 Тихие часы не глушат сигнал, а присылают его без звука (по Москве).
@@ -23,7 +23,7 @@ import urllib.parse
 
 PREFS_KEY = "srv:signals:prefs"          # api/routers/user_settings.py SIGNALS_KEY
 # виды сигналов — те же ключи у мини-приложения (frontend/src/pages/tg/TgSignalsApp.tsx, SIGNAL_TYPES)
-TYPES = ("oi_record", "funds_flow", "funds_streak", "season", "strength", "buffett", "fund_trades", "cbr_flows")
+TYPES = ("oi_record", "funds_flow", "funds_streak", "strength", "buffett", "fund_trades", "cbr_flows")
 # порог окна рекорда: «рекорд не короче» → ранг окна (как signals.record_notify.WINDOWS)
 MIN_WINDOW = {"3m": "за 3 месяца", "6m": "за полгода", "1y": "за год", "all": "за всё время"}
 WINDOW_DAYS = {"за 3 месяца": 91, "за полгода": 182, "за год": 365, "за 2 года": 730, "за 3 года": 1095,

@@ -116,7 +116,6 @@ const SIGNAL_GROUPS: { title: string; types: { key: string; title: string; windo
   ] },
   { title: 'Сделки фондов', types: [{ key: 'fund_trades', title: 'Сделки фондов' }] },
   { title: 'Сила рынка', types: [{ key: 'strength', title: 'Края и смена режима' }] },
-  { title: 'Сезонность', types: [{ key: 'season', title: 'Начало сезонного периода', assets: true }] },
   { title: 'Поток капитала', types: [{ key: 'cbr_flows', title: 'Новый обзор ЦБ' }] },
   { title: 'Индикатор Баффетта', types: [{ key: 'buffett', title: 'Минимумы и максимумы' }] },
 ];
@@ -581,7 +580,7 @@ export default function TgSignalsApp() {
           <>
             <div className="tgs-gap" />
             <div className="tgs-sec">
-              <button type="button" className="tgs-row" onClick={() => { setQuery(''); go('hidden'); }}><span className="tgs-g">{t.key === 'season' ? 'Активы' : 'Компании и активы'}</span><span className="tgs-v">{nHidden ? `скрыто ${nHidden}` : 'все'}</span><Chevron /></button>
+              <button type="button" className="tgs-row" onClick={() => { setQuery(''); go('hidden'); }}><span className="tgs-g">Компании и активы</span><span className="tgs-v">{nHidden ? `скрыто ${nHidden}` : 'все'}</span><Chevron /></button>
             </div>
           </>
         )}
