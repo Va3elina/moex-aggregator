@@ -1,0 +1,21 @@
+# Исходные PDF/ESEF, раскладки, база и цены — только локально (размер, права, торговые выводы)
+*/raw/
+*/work/
+*/audit_*/
+*.db
+*/px*.csv
+*/px*.json
+*/metrics.csv
+*/series_*.csv
+*/card.md
+companies_local.csv
+batches/
+shock*/
+events/
+sources/
+cards.html
+hist*/
+sector.html
+market.html
+universe/
+auto/
