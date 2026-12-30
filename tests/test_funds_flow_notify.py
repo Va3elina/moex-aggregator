@@ -152,13 +152,41 @@ def test_message_and_link():
     # цифры потока в сообщении есть с 18.11 (макет уведомлений; прежнее правило 13.10 «цифры не нужны» снято)
 
 
-def test_cooldown_key_per_slice_side_horizon():
-    x = {"cat": "bonds", "sub": "Длинные", "side": "in", "tf": "1d", "window": "за полгода"}
+def test_one_message_per_bar():
+    x = {"cat": "bonds", "sub": "Длинные", "side": "in", "tf": "1d", "window": "за полгода", "day": date(2026, 12, 9)}
     assert fn._key(x) == "bonds|Длинные|in|1d"
-    prev = {"day": "2026-10-20", "rank": fn.RANK["за полгода"]}
-    assert not fn.due(x, prev, date(2026, 10, 24))
-    assert fn.due({**x, "window": "за год"}, prev, date(2026, 10, 24))
-    assert fn.due(x, prev, date(2026, 10, 20) + timedelta(days=fn.COOLDOWN_DAYS))
+    prev = {"day": "2026-12-09", "rank": fn.RANK["за полгода"]}
+    assert fn.due(x, None)
+    assert not fn.due(x, prev)                                 # тот же день — уже писали
+    assert not fn.due({**x, "window": "за 3 месяца"}, prev)
+    assert fn.due({**x, "window": "за год"}, prev)             # окно длиннее — сразу
+    assert fn.due({**x, "day": date(2026, 12, 10)}, prev)      # новый день — без паузы 30 дней
+    assert not fn.due({**x, "day": date(2026, 12, 8)}, prev)   # данные откатились на день назад — не повторяем
+    # 09.12.2026 — среда: до конца недели молчим, в понедельник — новая неделя
+    w = {**x, "tf": "1w"}
+    assert not fn.due({**w, "day": date(2026, 12, 11)}, prev)
+    assert fn.due({**w, "day": date(2026, 12, 11), "window": "за 3 года"}, prev)
+    assert fn.due({**w, "day": date(2026, 12, 16)}, prev)
+    m = {**x, "tf": "1m"}
+    assert not fn.due({**m, "day": date(2026, 12, 31)}, prev)
+    assert fn.due({**m, "day": date(2027, 1, 25)}, prev)
+    # неделя через Новый год — одна и та же
+    ny = {"day": "2026-12-30", "rank": fn.RANK["за полгода"]}
+    assert not fn.due({**w, "day": date(2027, 1, 1)}, ny)
+    assert fn.due({**w, "day": date(2027, 1, 6)}, ny)
+
+
+def test_daily_record_line_in_senior_message():
+    base = {**fn.slices(CATS)[0], "side": "in", "window": "за 3 года", "day": date(2026, 12, 9)}
+    d, w = {**base, "tf": "1d", "flow": 40.148}, {**base, "tf": "1w", "flow": 75.9}
+    top, = fn.senior_only([d, w])
+    msg = fn.message(top)
+    assert "Приток за неделю — рекорд за 3 года\n" in msg
+    assert msg.endswith("\nв том числе за день +40,1 млрд ₽ — рекорд за 3 года")
+    # свёрнута только неделя — строки о дне нет; одиночное сообщение — тоже
+    m = {**base, "tf": "1m", "flow": 240.6}
+    assert "в том числе" not in fn.message(fn.senior_only([{**base, "tf": "1w", "flow": 75.9}, m])[0])
+    assert "в том числе" not in fn.message({**base, "tf": "1d", "flow": 40.148})
 
 
 def test_logo_emoji():
